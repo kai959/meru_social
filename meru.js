@@ -1,0 +1,1320 @@
+import {
+    initializeApp,
+    getApps
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+import {
+    getAuth
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+import {
+    getFirestore,
+    collection,
+    query,
+    orderBy,
+    onSnapshot,
+    doc,
+    getDoc,
+    setDoc,
+    deleteDoc,
+    addDoc,
+    getDocs,
+    writeBatch,
+    serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+/* =========================================
+FIREBASE
+========================================= */
+
+const firebaseConfig = {
+    apiKey: "AIzaSyB1agWvZyirc-akCIGbsjy1fpa1RP-3HOc",
+    authDomain: "meru-app1709.firebaseapp.com",
+    projectId: "meru-app1709",
+    storageBucket: "meru-app1709.firebasestorage.app",
+    messagingSenderId: "777526580522",
+    appId: "1:777526580522:web:d3875d8f83cab055d1fa53",
+    measurementId: "G-KY0KXZL5PC"
+};
+
+const app = getApps().length
+    ? getApps()[0]
+    : initializeApp(firebaseConfig);
+
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let currentUser = null;
+
+let currentProfile = {
+    displayName: "Usuário",
+    username: "usuario"
+};
+
+const postUnsubscribers = new Map();
+
+/* =========================================
+ANIMAÇÃO DE ENTRADA
+========================================= */
+
+function animarEntrada() {
+    const elementos = [
+        { seletor: ".header", atraso: 0 },
+        { seletor: ".friends-section", atraso: 120 },
+        { seletor: ".feed-divider", atraso: 210 },
+        { seletor: ".feed", atraso: 280 },
+        { seletor: ".bottom-navigation", atraso: 400 }
+    ];
+
+    document.documentElement.classList.remove("meru-loading");
+
+    elementos.forEach(({ seletor, atraso }) => {
+        const elemento = document.querySelector(seletor);
+
+        if (!elemento) return;
+
+        elemento.animate(
+            [
+                { opacity: 0, transform: "translateY(28px)" },
+                { opacity: 1, transform: "translateY(0)" }
+            ],
+            {
+                duration: 850,
+                delay: atraso,
+                easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+                fill: "both"
+            }
+        );
+    });
+}
+
+/* =========================================
+ELEMENTOS E UTILITÁRIOS
+========================================= */
+
+const postsContainer = document.getElementById("posts");
+
+function criarElemento(tag, classe, texto) {
+    const elemento = document.createElement(tag);
+
+    if (classe) elemento.className = classe;
+    if (texto !== undefined) elemento.textContent = texto;
+
+    return elemento;
+}
+
+function mostrarAviso(mensagem) {
+    let aviso = document.querySelector(".meru-toast");
+
+    if (!aviso) {
+        aviso = criarElemento("div", "meru-toast");
+        document.body.appendChild(aviso);
+    }
+
+    aviso.textContent = mensagem;
+    aviso.classList.add("visible");
+
+    clearTimeout(aviso.timer);
+
+    aviso.timer = setTimeout(() => {
+        aviso.classList.remove("visible");
+    }, 2600);
+}
+
+function icone(nome) {
+    const caminhos = {
+        heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
+        comment: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
+        share: '<path d="M12 16V3m0 0L7 8m5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+        more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        trash: '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>'
+    };
+
+    const svg = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg"
+    );
+
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.innerHTML = caminhos[nome] || "";
+
+    return svg;
+}
+
+/* =========================================
+DATA
+========================================= */
+
+function formatarData(timestamp) {
+    if (!timestamp || typeof timestamp.toDate !== "function") {
+        return "Agora mesmo";
+    }
+
+    const data = timestamp.toDate();
+    const agora = new Date();
+
+    const diferenca = Math.max(0, agora - data);
+    const minutos = Math.floor(diferenca / 60000);
+    const horas = Math.floor(diferenca / 3600000);
+    const dias = Math.floor(diferenca / 86400000);
+
+    if (minutos < 1) return "Agora mesmo";
+    if (minutos < 60) return `Há ${minutos} min`;
+    if (horas < 24) return `Há ${horas} h`;
+    if (dias < 7) return `Há ${dias} d`;
+
+    return data.toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "short",
+        year: data.getFullYear() !== agora.getFullYear()
+            ? "numeric"
+            : undefined
+    });
+}
+
+/* =========================================
+MENÇÕES
+========================================= */
+
+function adicionarTextoComMencoes(container, texto, mencoes = []) {
+    const lista = Array.isArray(mencoes) ? mencoes : [];
+
+    const nomesValidos = lista
+        .map(item => String(item.username || "").replace(/^@/, ""))
+        .filter(Boolean);
+
+    const regex = /@[a-zA-Z0-9_.]+/g;
+
+    let inicio = 0;
+    let resultado;
+
+    while ((resultado = regex.exec(texto)) !== null) {
+        const nome = resultado[0].slice(1);
+
+        container.appendChild(
+            document.createTextNode(
+                texto.slice(inicio, resultado.index)
+            )
+        );
+
+        if (nomesValidos.includes(nome)) {
+            container.appendChild(
+                criarElemento("span", "post-mention", resultado[0])
+            );
+        } else {
+            container.appendChild(
+                document.createTextNode(resultado[0])
+            );
+        }
+
+        inicio = resultado.index + resultado[0].length;
+    }
+
+    container.appendChild(
+        document.createTextNode(texto.slice(inicio))
+    );
+}
+
+/* =========================================
+CABEÇALHO
+========================================= */
+
+function criarCabecalho(post) {
+    const header = criarElemento("div", "post-card-header");
+
+    const avatar = criarElemento("div", "post-avatar");
+
+    const nome = String(post.displayName || "Usuário");
+
+    avatar.textContent =
+        nome.trim().charAt(0).toUpperCase() || "?";
+
+    const informacoes = criarElemento("div", "post-author-info");
+
+    const nomeElemento = criarElemento(
+        "strong",
+        "post-author-name",
+        nome
+    );
+
+    const username = String(post.username || "usuario")
+        .replace(/^@/, "");
+
+    const usuarioElemento = criarElemento(
+        "span",
+        "post-author-username",
+        "@" + username
+    );
+
+    const data = criarElemento(
+        "span",
+        "post-date",
+        formatarData(post.createdAt)
+    );
+
+    informacoes.append(nomeElemento, usuarioElemento);
+
+    header.append(avatar, informacoes, data);
+
+    return header;
+}
+
+/* =========================================
+IMAGENS
+========================================= */
+
+function criarImagens(post) {
+    const urls = Array.isArray(post.imageUrls)
+        ? post.imageUrls
+        : Array.isArray(post.images)
+            ? post.images.map(imagem => imagem.url).filter(Boolean)
+            : [];
+
+    if (!urls.length) return null;
+
+    const galeria = criarElemento(
+        "div",
+        "post-image-gallery"
+    );
+
+    urls.forEach(url => {
+        if (typeof url !== "string") return;
+
+        try {
+            const endereco = new URL(url);
+
+            if (endereco.protocol !== "https:") return;
+
+            const imagem = document.createElement("img");
+
+            imagem.className = "post-image";
+            imagem.src = endereco.href;
+            imagem.alt = "Imagem da publicação";
+            imagem.loading = "lazy";
+
+            imagem.addEventListener("error", () => {
+                imagem.remove();
+            });
+
+            galeria.appendChild(imagem);
+
+        } catch {
+            // URL inválida.
+        }
+    });
+
+    return galeria.children.length ? galeria : null;
+}
+
+/* =========================================
+PUBLICAÇÃO NORMAL
+========================================= */
+
+/* SCROLLS: toca quando aparece na tela e pausa ao sair */
+const observadorScrolls = new IntersectionObserver(entradas => {
+    entradas.forEach(({ target, intersectionRatio }) => {
+        if (intersectionRatio >= 0.6) target.play().catch(() => {});
+        else target.pause();
+    });
+}, { threshold: [0, 0.6] });
+
+function criarScroll(post) {
+    const caixa = criarElemento("div", "scroll-post");
+    const video = criarElemento("video", "scroll-video");
+    video.src = post.videoUrl;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.addEventListener("click", () => video.muted = !video.muted);
+    video.addEventListener("mouseenter", () => video.play().catch(() => {}));
+    observadorScrolls.observe(video);
+    caixa.append(video, criarElemento("h3", "scroll-title", post.title || ""));
+    return caixa;
+}
+
+function criarPost(post, id) {
+    const card = criarElemento("article", "post-card");
+
+    card.dataset.postId = id;
+
+    card.appendChild(criarCabecalho(post));
+
+    const conteudo = criarElemento(
+        "div",
+        "post-card-content"
+    );
+
+    if (post.videoUrl) {
+        conteudo.appendChild(criarScroll(post));
+    }
+
+    if (post.text) {
+        const texto = criarElemento(
+            "p",
+            "post-card-text"
+        );
+
+        adicionarTextoComMencoes(
+            texto,
+            String(post.text),
+            post.mentions
+        );
+
+        conteudo.appendChild(texto);
+    }
+
+    const imagens = criarImagens(post);
+
+    if (imagens) {
+        conteudo.appendChild(imagens);
+    }
+
+    card.appendChild(conteudo);
+
+    return card;
+}
+
+/* =========================================
+PUBLICAÇÃO DE GRUPO
+========================================= */
+
+function criarGrupo(post, id) {
+    const card = criarElemento(
+        "article",
+        "post-card group-post-card"
+    );
+
+    card.dataset.postId = id;
+
+    card.appendChild(criarCabecalho(post));
+
+    const conteudo = criarElemento(
+        "div",
+        "post-card-content"
+    );
+
+    const etiqueta = criarElemento(
+        "span",
+        "group-post-label",
+        "DIVULGAÇÃO DE GRUPO"
+    );
+
+    const nome = criarElemento(
+        "h3",
+        "group-post-name",
+        String(post.groupName || "Grupo")
+    );
+
+    const descricao = criarElemento(
+        "p",
+        "post-card-text",
+        String(post.text || "")
+    );
+
+    conteudo.append(etiqueta, nome, descricao);
+
+    if (post.groupId) {
+        const entrar = criarElemento("a", "group-post-link", "Entrar no grupo");
+        entrar.href = "chat.html?grupo=" + encodeURIComponent(post.groupId);
+        conteudo.appendChild(entrar);
+
+    } else if (post.groupLink) {
+        try {
+            const url = new URL(post.groupLink);
+
+            if (
+                url.protocol === "https:" ||
+                url.protocol === "http:"
+            ) {
+                const link = criarElemento(
+                    "a",
+                    "group-post-link",
+                    "Acessar grupo"
+                );
+
+                link.href = url.href;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+
+                conteudo.appendChild(link);
+            }
+        } catch {
+            // Link inválido.
+        }
+    }
+
+    card.appendChild(conteudo);
+
+    return card;
+}
+/* =========================================
+BOTÕES DE INTERAÇÃO
+========================================= */
+
+function criarBotaoAcao(tipo, texto) {
+    const botao = criarElemento(
+        "button",
+        `post-action post-action-${tipo}`
+    );
+
+    botao.type = "button";
+    botao.appendChild(icone(tipo));
+
+    botao.appendChild(
+        criarElemento("span", "action-count", texto)
+    );
+
+    return botao;
+}
+
+/* =========================================
+MODAL DE CONFIRMAÇÃO
+========================================= */
+
+function confirmarExclusao() {
+    return new Promise(resolve => {
+        const overlay = criarElemento(
+            "div",
+            "meru-confirm-overlay"
+        );
+
+        overlay.innerHTML = `
+            <div class="meru-confirm-box">
+                <div class="meru-confirm-icon">!</div>
+
+                <div class="meru-confirm-title">
+                    Excluir publicação?
+                </div>
+
+                <div class="meru-confirm-text">
+                    Tem certeza que deseja excluir esta publicação?
+                    Essa ação não pode ser desfeita.
+                </div>
+
+                <div class="meru-confirm-actions">
+                    <button
+                        type="button"
+                        class="meru-confirm-cancel">
+                        Cancelar
+                    </button>
+
+                    <button
+                        type="button"
+                        class="meru-confirm-delete">
+                        Excluir
+                    </button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        function fechar(resultado) {
+            overlay.remove();
+            resolve(resultado);
+        }
+
+        overlay.querySelector(
+            ".meru-confirm-cancel"
+        ).addEventListener("click", () => {
+            fechar(false);
+        });
+
+        overlay.querySelector(
+            ".meru-confirm-delete"
+        ).addEventListener("click", () => {
+            fechar(true);
+        });
+
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) {
+                fechar(false);
+            }
+        });
+
+        function teclaEscape(event) {
+            if (event.key === "Escape") {
+                fechar(false);
+                document.removeEventListener(
+                    "keydown",
+                    teclaEscape
+                );
+            }
+        }
+
+        document.addEventListener("keydown", teclaEscape);
+    });
+}
+
+/* =========================================
+ANIMAÇÃO DO CORAÇÃO
+========================================= */
+
+function animarCoracao(elemento) {
+    elemento.classList.remove("show");
+
+    void elemento.offsetWidth;
+
+    elemento.classList.add("show");
+
+    setTimeout(() => {
+        elemento.classList.remove("show");
+    }, 900);
+}
+
+/* =========================================
+EXCLUIR PUBLICAÇÃO E SUBCOLEÇÕES
+========================================= */
+
+async function apagarSubcolecao(postId, nome) {
+    const referencia = collection(
+        db,
+        "posts",
+        postId,
+        nome
+    );
+
+    while (true) {
+        const snapshot = await getDocs(referencia);
+
+        if (snapshot.empty) break;
+
+        const lote = writeBatch(db);
+
+        snapshot.docs.slice(0, 400).forEach(documento => {
+            lote.delete(documento.ref);
+        });
+
+        await lote.commit();
+    }
+}
+
+async function excluirPublicacao(id) {
+    await apagarSubcolecao(id, "likes");
+    await apagarSubcolecao(id, "comments");
+
+    await deleteDoc(
+        doc(db, "posts", id)
+    );
+}
+
+/* =========================================
+INTERAÇÕES DAS PUBLICAÇÕES
+========================================= */
+
+function criarInteracoes(card, post, id) {
+    const area = criarElemento(
+        "div",
+        "post-interactions"
+    );
+
+    const botoes = criarElemento(
+        "div",
+        "post-action-buttons"
+    );
+
+    const likeButton = criarBotaoAcao("heart", "0");
+    const commentButton = criarBotaoAcao("comment", "0");
+    const shareButton = criarBotaoAcao("share", "Compartilhar");
+
+    const menuArea = criarElemento(
+        "div",
+        "post-menu-area"
+    );
+
+    botoes.append(
+        likeButton,
+        commentButton,
+        shareButton
+    );
+
+    /* MENU DE EXCLUSÃO */
+
+    if (post.uid === currentUser.uid) {
+        const menuButton = criarElemento(
+            "button",
+            "post-menu-button"
+        );
+
+        menuButton.type = "button";
+
+        menuButton.setAttribute(
+            "aria-label",
+            "Opções da publicação"
+        );
+
+        menuButton.appendChild(icone("more"));
+
+        const menu = criarElemento(
+            "div",
+            "post-menu"
+        );
+
+        menu.hidden = true;
+
+        const deleteButton = criarElemento(
+            "button",
+            "post-menu-delete",
+            "Excluir publicação"
+        );
+
+        deleteButton.type = "button";
+        deleteButton.prepend(icone("trash"));
+
+        menu.appendChild(deleteButton);
+
+        menuArea.append(
+            menuButton,
+            menu
+        );
+
+        menuButton.addEventListener("click", event => {
+            event.stopPropagation();
+            menu.hidden = !menu.hidden;
+        });
+
+        deleteButton.addEventListener(
+            "click",
+            async () => {
+                menu.hidden = true;
+
+                const confirmar = await confirmarExclusao();
+
+                if (!confirmar) return;
+
+                deleteButton.disabled = true;
+
+                try {
+                    await excluirPublicacao(id);
+
+                    mostrarAviso("Publicação excluída.");
+
+                } catch (error) {
+                    console.error(
+                        "Erro ao excluir publicação:",
+                        error
+                    );
+
+                    mostrarAviso(
+                        "Não foi possível excluir a publicação."
+                    );
+
+                    deleteButton.disabled = false;
+                }
+            }
+        );
+    }
+
+    area.append(
+        botoes,
+        menuArea
+    );
+
+    card.appendChild(area);
+
+    /* CORAÇÃO ANIMADO */
+
+    const heartOverlay = criarElemento(
+        "div",
+        "post-heart-animation"
+    );
+
+    heartOverlay.appendChild(icone("heart"));
+
+    card.appendChild(heartOverlay);
+
+    /* CURTIDAS EM TEMPO REAL */
+
+    const likeRef = collection(
+        db,
+        "posts",
+        id,
+        "likes"
+    );
+
+    const unsubscribeLikes = onSnapshot(
+        likeRef,
+
+        snapshot => {
+            const liked = snapshot.docs.some(
+                item => item.id === currentUser.uid
+            );
+
+            likeButton.classList.toggle(
+                "liked",
+                liked
+            );
+
+            likeButton.querySelector(
+                ".action-count"
+            ).textContent = snapshot.size;
+
+            card.dataset.liked = liked
+                ? "true"
+                : "false";
+        },
+
+        error => {
+            console.error(
+                "Erro nas curtidas:",
+                error
+            );
+        }
+    );
+
+    likeButton.addEventListener(
+        "click",
+        async () => {
+            likeButton.disabled = true;
+
+            try {
+                const ref = doc(
+                    db,
+                    "posts",
+                    id,
+                    "likes",
+                    currentUser.uid
+                );
+
+                const existing = await getDoc(ref);
+
+                if (existing.exists()) {
+                    await deleteDoc(ref);
+                } else {
+                    await setDoc(ref, {
+                        uid: currentUser.uid,
+                        createdAt: serverTimestamp()
+                    });
+                }
+
+            } catch (error) {
+                console.error(error);
+
+                mostrarAviso(
+                    "Não foi possível atualizar a curtida."
+                );
+
+            } finally {
+                likeButton.disabled = false;
+            }
+        }
+    );
+
+    /* COMENTÁRIOS */
+
+    const commentsPanel = criarElemento(
+        "section",
+        "comments-panel"
+    );
+
+    commentsPanel.hidden = true;
+
+    const commentsList = criarElemento(
+        "div",
+        "comments-list"
+    );
+
+    const commentsForm = criarElemento(
+        "form",
+        "comment-form"
+    );
+
+    const commentInput = document.createElement("input");
+
+    commentInput.className = "comment-input";
+    commentInput.type = "text";
+    commentInput.placeholder = "Escreva um comentário...";
+    commentInput.maxLength = 2000;
+    commentInput.autocomplete = "off";
+
+    const sendComment = criarElemento(
+        "button",
+        "comment-send",
+        "Enviar"
+    );
+
+    sendComment.type = "submit";
+
+    commentsForm.append(
+        commentInput,
+        sendComment
+    );
+
+    commentsPanel.append(
+        commentsList,
+        commentsForm
+    );
+
+    card.appendChild(commentsPanel);
+
+    let unsubscribeComments = null;
+
+    function iniciarComentarios() {
+        if (unsubscribeComments) return;
+
+        const commentsRef = collection(
+            db,
+            "posts",
+            id,
+            "comments"
+        );
+
+        unsubscribeComments = onSnapshot(
+            query(
+                commentsRef,
+                orderBy("createdAt", "asc")
+            ),
+
+            snapshot => {
+                commentsList.innerHTML = "";
+
+                commentButton.querySelector(
+                    ".action-count"
+                ).textContent = snapshot.size;
+
+                if (snapshot.empty) {
+                    commentsList.appendChild(
+                        criarElemento(
+                            "p",
+                            "comments-empty",
+                            "Ainda não há comentários."
+                        )
+                    );
+
+                    return;
+                }
+
+                snapshot.forEach(documento => {
+                    const comment = documento.data();
+
+                    const item = criarElemento(
+                        "div",
+                        "comment-item"
+                    );
+
+                    const author = criarElemento(
+                        "div",
+                        "comment-author",
+                        comment.displayName || "Usuário"
+                    );
+
+                    const username = criarElemento(
+                        "span",
+                        "comment-username",
+                        "@" + String(
+                            comment.username || "usuario"
+                        ).replace(/^@/, "")
+                    );
+
+                    const text = criarElemento(
+                        "p",
+                        "comment-text",
+                        String(comment.text || "")
+                    );
+
+                    const authorLine = criarElemento(
+                        "div",
+                        "comment-author-line"
+                    );
+
+                    authorLine.append(
+                        author,
+                        username
+                    );
+
+                    item.append(
+                        authorLine,
+                        text
+                    );
+
+                    commentsList.appendChild(item);
+                });
+
+                commentsList.scrollTop =
+                    commentsList.scrollHeight;
+            },
+
+            error => {
+                console.error(
+                    "Erro nos comentários:",
+                    error
+                );
+
+                commentsList.textContent =
+                    "Não foi possível carregar os comentários.";
+            }
+        );
+    }
+
+    commentButton.addEventListener(
+        "click",
+        () => {
+            commentsPanel.hidden = !commentsPanel.hidden;
+
+            if (!commentsPanel.hidden) {
+                iniciarComentarios();
+                commentInput.focus();
+            }
+        }
+    );
+
+    commentsForm.addEventListener(
+        "submit",
+        async event => {
+            event.preventDefault();
+
+            const text = commentInput.value.trim();
+
+            if (!text) return;
+
+            sendComment.disabled = true;
+
+            try {
+                await addDoc(
+                    collection(
+                        db,
+                        "posts",
+                        id,
+                        "comments"
+                    ),
+                    {
+                        uid: currentUser.uid,
+                        displayName: currentProfile.displayName,
+                        username: currentProfile.username,
+                        text,
+                        createdAt: serverTimestamp()
+                    }
+                );
+
+                commentInput.value = "";
+
+            } catch (error) {
+                console.error(error);
+
+                mostrarAviso(
+                    "Não foi possível enviar o comentário."
+                );
+
+            } finally {
+                sendComment.disabled = false;
+            }
+        }
+    );
+    
+        /* =========================================
+    COMPARTILHAMENTO
+    ========================================= */
+
+    shareButton.addEventListener(
+        "click",
+        async () => {
+            const url = new URL(window.location.href);
+
+            url.hash = "post-" + id;
+
+            const dados = {
+                title: "Meru",
+                text: `Confira esta publicação de ${post.displayName || "alguém"} no Meru.`,
+                url: url.href
+            };
+
+            try {
+                if (navigator.share) {
+                    await navigator.share(dados);
+
+                } else if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(url.href);
+
+                    mostrarAviso("Link copiado!");
+
+                } else {
+                    window.prompt(
+                        "Copie o link da publicação:",
+                        url.href
+                    );
+                }
+
+            } catch (error) {
+                if (error.name !== "AbortError") {
+                    console.error(error);
+
+                    mostrarAviso(
+                        "Não foi possível compartilhar."
+                    );
+                }
+            }
+        }
+    );
+
+    /* =========================================
+    TOQUE DUPLO PARA CURTIR
+    ========================================= */
+
+    let ultimoToque = 0;
+
+    card.addEventListener(
+        "pointerup",
+        event => {
+            if (
+                event.target.closest(
+                    "button, a, input, textarea, form, .post-menu"
+                )
+            ) {
+                return;
+            }
+
+            const agora = Date.now();
+
+            if (agora - ultimoToque < 330) {
+                curtirPorToqueDuplo();
+                animarCoracao(heartOverlay);
+
+                ultimoToque = 0;
+
+            } else {
+                ultimoToque = agora;
+            }
+        }
+    );
+
+    async function curtirPorToqueDuplo() {
+        try {
+            const ref = doc(
+                db,
+                "posts",
+                id,
+                "likes",
+                currentUser.uid
+            );
+
+            const existing = await getDoc(ref);
+
+            if (!existing.exists()) {
+                await setDoc(ref, {
+                    uid: currentUser.uid,
+                    createdAt: serverTimestamp()
+                });
+            }
+
+        } catch (error) {
+            console.error(
+                "Erro ao curtir por toque duplo:",
+                error
+            );
+        }
+    }
+
+    /* =========================================
+    RETORNO DOS LISTENERS
+    ========================================= */
+
+    return [
+        unsubscribeLikes,
+        () => {
+            if (unsubscribeComments) {
+                unsubscribeComments();
+            }
+        }
+    ];
+}
+
+/* =========================================
+LIMPAR LISTENERS ANTIGOS
+========================================= */
+
+function limparListeners() {
+    observadorScrolls.disconnect();
+
+    postUnsubscribers.forEach(listeners => {
+        listeners.forEach(unsubscribe => {
+            if (typeof unsubscribe === "function") {
+                unsubscribe();
+            }
+        });
+    });
+
+    postUnsubscribers.clear();
+}
+
+/* =========================================
+RENDERIZAR PUBLICAÇÕES
+========================================= */
+
+function renderizarPublicacao(documento) {
+    const post = documento.data();
+    const id = documento.id;
+
+    const card = post.type === "group"
+        ? criarGrupo(post, id)
+        : criarPost(post, id);
+
+    const listeners = criarInteracoes(
+        card,
+        post,
+        id
+    );
+
+    postUnsubscribers.set(id, listeners);
+
+    return card;
+}
+
+/* =========================================
+CARREGAR PUBLICAÇÕES
+========================================= */
+
+function carregarPublicacoes() {
+    if (!postsContainer) {
+        console.error(
+            'Elemento com id "posts" não encontrado.'
+        );
+
+        return;
+    }
+
+    const postsQuery = query(
+        collection(db, "posts"),
+        orderBy("createdAt", "desc")
+    );
+
+    onSnapshot(
+        postsQuery,
+
+        snapshot => {
+            limparListeners();
+
+            postsContainer.innerHTML = "";
+
+            if (snapshot.empty) {
+                const vazio = criarElemento(
+                    "div",
+                    "empty-posts"
+                );
+
+                vazio.innerHTML = `
+                    <div class="empty-posts-icon">✦</div>
+                    <h3>Nenhuma publicação ainda</h3>
+                    <p>Quando alguém publicar algo, aparecerá aqui.</p>
+                `;
+
+                postsContainer.appendChild(vazio);
+
+                return;
+            }
+
+            snapshot.forEach(documento => {
+                const card = renderizarPublicacao(documento);
+
+                postsContainer.appendChild(card);
+            });
+
+            if (window.location.hash.startsWith("#post-")) {
+                const postId = window.location.hash.slice(6);
+
+                const alvo = Array.from(
+                    postsContainer.children
+                ).find(
+                    elemento => elemento.dataset.postId === postId
+                );
+
+                if (alvo) {
+                    setTimeout(() => {
+                        alvo.scrollIntoView({
+                            behavior: "smooth",
+                            block: "center"
+                        });
+                    }, 300);
+                }
+            }
+        },
+
+        error => {
+            console.error(
+                "Erro ao carregar publicações:",
+                error
+            );
+
+            postsContainer.innerHTML = "";
+
+            const erro = criarElemento(
+                "div",
+                "feed-error",
+                "Não foi possível carregar as publicações."
+            );
+
+            postsContainer.appendChild(erro);
+        }
+    );
+}
+/* =========================================
+CARREGAR PERFIL
+========================================= */
+
+async function carregarPerfil(user) {
+    try {
+        const referencia = doc(
+            db,
+            "users",
+            user.uid
+        );
+
+        const snapshot = await getDoc(referencia);
+
+        if (snapshot.exists()) {
+            const dados = snapshot.data();
+
+            currentProfile = {
+                displayName: dados.displayName || "Usuário",
+                username: dados.username || "usuario"
+            };
+        }
+
+    } catch (error) {
+        console.error(
+            "Erro ao carregar perfil:",
+            error
+        );
+    }
+}
+
+/* =========================================
+INICIALIZAÇÃO DO MERU
+========================================= */
+
+function iniciarMeru() {
+    if (!postsContainer) {
+        console.error(
+            'Não foi encontrado o elemento "posts".'
+        );
+
+        return;
+    }
+
+    animarEntrada();
+    carregarPublicacoes();
+}
+
+/* =========================================
+AUTENTICAÇÃO
+========================================= */
+
+auth.onAuthStateChanged(async user => {
+    if (!user) {
+        window.location.href = "index.html";
+        return;
+    }
+
+    currentUser = user;
+
+    await carregarPerfil(user);
+
+    ativarNotificacoes(user.uid);
+
+    iniciarMeru();
+});
