@@ -1,3 +1,4 @@
+import { abrirFigurinhas, criarFigurinha, aplicarTema, abrirTema, abrirMidias, iniciarExtras, observarOnline, observarDigitando } from "./extras.js";
 // ==========================================
 // MERU CHAT — PARTE 1/8
 // IMPORTS E CONFIGURAÇÃO
@@ -410,6 +411,12 @@ function criarItemConversa(conversa) {
     conteudo.append(topo, inferior);
 
     item.append(avatar, conteudo);
+    iniciarExtras(getApps()[0]);
+    observarDigitando(conversa.id, ultimaMensagem);
+    if (conversa.type === "dm") {
+        const outro = conversa.participants.find(u => u !== currentUser.uid);
+        if (outro) observarOnline(avatar, outro);
+    }
 
     item.addEventListener("click", () => {
         abrirConversa(conversa.id);
@@ -719,6 +726,13 @@ function mostrarTelaConversa(conversa) {
 
     cabecalho.append(voltar, avatar, informacoes, opcoes);
 
+    iniciarExtras(getApps()[0]);
+    aplicarTema(conversa.id);
+    for (const alvo of [avatar, informacoes]) {
+        alvo.addEventListener("click", () =>
+            abrirMidias(conversa, currentUser.uid, obterNomeConversa(conversa)));
+    }
+
     const mensagens = criarElemento("main", "chat-messages");
     mensagens.id = "chatMessages";
 
@@ -764,7 +778,17 @@ function mostrarTelaConversa(conversa) {
         }
     });
 
-    area.append(botaoAnexo, input, enviar);
+    configurarAudio(enviar, input, botaoAnexo);
+
+    const botaoFigura = criarElemento("button", "chat-attach-button");
+    botaoFigura.type = "button";
+    botaoFigura.textContent = "🙂";
+    botaoFigura.addEventListener("click", () => {
+        const conversa = conversaAtual;
+        abrirFigurinhas(f => enviarFigurinha(f, conversa));
+    });
+
+    area.append(botaoAnexo, botaoFigura, input, enviar);
 
     tela.append(cabecalho, mensagens, digitacao, area);
 
@@ -915,7 +939,10 @@ function renderizarMensagens() {
 
         const bolha = criarElemento("div", "message-bubble");
 
-        if (mensagem.type === "image") {
+        if (mensagem.sticker) {
+            bolha.appendChild(criarFigurinha(mensagem.imageURL, mensagem.creatorId));
+
+        } else if (mensagem.type === "image") {
             const imagem = document.createElement("img");
 
             imagem.src = mensagem.imageURL || "";
@@ -923,6 +950,15 @@ function renderizarMensagens() {
             imagem.className = "message-image";
 
             bolha.appendChild(imagem);
+
+        } else if (mensagem.type === "audio") {
+            const audio = document.createElement("audio");
+            audio.controls = true;
+            audio.preload = "metadata";
+            audio.src = mensagem.audioURL || "";
+            audio.style.maxWidth = "220px";
+
+            bolha.appendChild(audio);
 
         } else if (mensagem.type === "group-invite") {
             const convite = criarElemento("div", "group-invite-message");
@@ -1154,6 +1190,7 @@ async function enviarMensagem() {
         notificarConversa(conversaId, texto);
 
         messageInput.value = "";
+        if (sendMessageButton) sendMessageButton.textContent = "🎤";
         ajustarAlturaInput();
         cancelarResposta();
 
@@ -2124,7 +2161,7 @@ function abrirMenuConversa(conversa, noTopo = false) {
         await excluirConversa(conversa);
     });
 
-    menu.append(bloquear, excluir);
+    menu.append(botaoTema(conversa), bloquear, excluir);
     abrirFlutuante(menu, noTopo);
 }
 
@@ -2326,7 +2363,7 @@ function abrirMenuGrupo() {
         menu.appendChild(remover);
     }
 
-    menu.appendChild(sair);
+    menu.append(botaoTema(conversaAtual), sair);
     abrirFlutuante(menu, true);
 }
 
@@ -3050,3 +3087,183 @@ onAuthStateChanged(auth, async user => {
         );
     }
 });
+// ==========================================
+// ÁUDIO: segurar grava, arrastar pra cima trava
+// (o preventDefault também mantém o teclado aberto)
+// ==========================================
+function configurarAudio(botao, input, anexo) {
+    let gravacao = null, travado = false, segurando = false;
+    let inicioY = 0, ignorarClique = false;
+    const textoOriginal = input.placeholder;
+
+    const atualizar = () => {
+        botao.textContent = travado || input.value.trim() ? "➤" : "🎤";
+    };
+    atualizar();
+    input.addEventListener("input", atualizar);
+    botao.style.touchAction = "none";
+    botao.style.userSelect = "none";
+    botao.addEventListener("contextmenu", e => e.preventDefault());
+
+    function parar(enviarAudio) {
+        if (!gravacao) return;
+        const g = gravacao;
+        gravacao = null;
+        travado = false;
+        clearInterval(g.relogio);
+        g.enviar = enviarAudio && Date.now() - g.inicio > 700;
+        g.gravador.stop();
+        input.placeholder = textoOriginal;
+        input.readOnly = false;
+        anexo.textContent = "+";
+        atualizar();
+    }
+
+    async function comecar() {
+        const conversa = conversaAtual;
+        let som;
+        try {
+            som = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (erro) {
+            mostrarAviso("Permita o uso do microfone.");
+            return;
+        }
+        // soltou antes do microfone abrir
+        if (!segurando || gravacao) {
+            som.getTracks().forEach(t => t.stop());
+            return;
+        }
+        const gravador = new MediaRecorder(som);
+        const partes = [];
+        const g = { gravador, inicio: Date.now(), enviar: false };
+        gravador.ondataavailable = e => partes.push(e.data);
+        gravador.onstop = () => {
+            som.getTracks().forEach(t => t.stop());
+            if (g.enviar) enviarAudioGravado(new Blob(partes, { type: gravador.mimeType }), conversa);
+        };
+        gravador.start();
+        input.readOnly = true;
+        g.relogio = setInterval(() => {
+            if (!input.isConnected) return parar(false);
+            const seg = Math.floor((Date.now() - g.inicio) / 1000);
+            input.placeholder = `● ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}  ${travado ? "travado" : "arraste ↑ pra travar"}`;
+        }, 300);
+        gravacao = g;
+    }
+
+    botao.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        ignorarClique = false;
+        if (travado || input.value.trim()) return;
+        segurando = true;
+        inicioY = e.clientY;
+        botao.setPointerCapture(e.pointerId);
+        comecar();
+    });
+    botao.addEventListener("pointermove", e => {
+        if (gravacao && segurando && !travado && inicioY - e.clientY > 60) {
+            travado = true;
+            ignorarClique = true;
+            anexo.textContent = "✕";
+            atualizar();
+        }
+    });
+    botao.addEventListener("pointerup", () => {
+        segurando = false;
+        if (!travado) parar(true);
+    });
+    botao.addEventListener("pointercancel", () => {
+        segurando = false;
+        if (!travado) parar(false);
+    });
+    botao.addEventListener("click", () => {
+        if (ignorarClique) { ignorarClique = false; return; }
+        if (travado) parar(true);
+    });
+    // enquanto travado, o "+" vira ✕ para cancelar
+    anexo.addEventListener("click", e => {
+        if (!travado) return;
+        e.stopImmediatePropagation();
+        parar(false);
+    }, true);
+}
+
+async function enviarAudioGravado(blob, conversa) {
+    mostrarAviso("Enviando áudio...");
+    try {
+        const dados = new FormData();
+        dados.append("file", blob, "audio.webm");
+        dados.append("upload_preset", "merusocial");
+        dados.append("folder", "meru");
+        const resposta = await fetch("https://api.cloudinary.com/v1_1/jvyomask/video/upload", { method: "POST", body: dados });
+        const resultado = await resposta.json();
+        if (!resultado.secure_url) throw new Error(resultado.error?.message || "Falha no upload.");
+
+        await addDoc(collection(db, "conversations", conversa.id, "messages"), {
+            senderId: currentUser.uid,
+            senderName: currentProfile?.displayName || "Usuário",
+            senderUsername: currentProfile?.username || "",
+            text: "🎤 Áudio",
+            type: "audio",
+            audioURL: resultado.secure_url,
+            createdAt: serverTimestamp(),
+            readBy: [currentUser.uid],
+            edited: false
+        });
+
+        const atualizacoes = {
+            lastMessage: { text: "🎤 Áudio", senderId: currentUser.uid, type: "audio", createdAt: serverTimestamp() },
+            updatedAt: serverTimestamp(),
+            [`unreadCount.${currentUser.uid}`]: 0,
+            hiddenFor: []
+        };
+        for (const uid of conversa.participants || []) {
+            if (uid !== currentUser.uid) atualizacoes[`unreadCount.${uid}`] = increment(1);
+        }
+        await updateDoc(doc(db, "conversations", conversa.id), atualizacoes);
+        notificarConversa(conversa.id, "🎤 Áudio");
+    } catch (error) {
+        console.error("Erro ao enviar áudio:", error);
+        mostrarAviso("Não foi possível enviar o áudio.");
+    }
+}
+
+function botaoTema(conversa) {
+    const botao = criarElemento("button");
+    botao.type = "button";
+    botao.textContent = "Tema";
+    botao.addEventListener("click", () => abrirTema(conversa.id));
+    return botao;
+}
+
+async function enviarFigurinha(f, conversa) {
+    try {
+        // vai como "image" para as regras atuais aceitarem
+        await addDoc(collection(db, "conversations", conversa.id, "messages"), {
+            senderId: currentUser.uid,
+            senderName: currentProfile?.displayName || "Usuário",
+            text: "Figurinha",
+            type: "image",
+            sticker: true,
+            imageURL: f.url,
+            creatorId: f.criador,
+            createdAt: serverTimestamp(),
+            readBy: [currentUser.uid],
+            edited: false
+        });
+        const atualizacoes = {
+            lastMessage: { text: "Figurinha", senderId: currentUser.uid, type: "text", createdAt: serverTimestamp() },
+            updatedAt: serverTimestamp(),
+            [`unreadCount.${currentUser.uid}`]: 0,
+            hiddenFor: []
+        };
+        for (const uid of conversa.participants || []) {
+            if (uid !== currentUser.uid) atualizacoes[`unreadCount.${uid}`] = increment(1);
+        }
+        await updateDoc(doc(db, "conversations", conversa.id), atualizacoes);
+        notificarConversa(conversa.id, "Figurinha");
+    } catch (error) {
+        console.error("Erro ao enviar figurinha:", error);
+        mostrarAviso("Não foi possível enviar a figurinha.");
+    }
+}

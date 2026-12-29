@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { mostrarBio } from "./extras.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyBeforeUpdateEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, writeBatch, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
@@ -335,7 +336,7 @@ onAuthStateChanged(auth, async user => {
 
         $("nome").textContent = nome;
         $("usuario").textContent = perfil.username ? "@" + perfil.username : "";
-        $("bio").textContent = perfil.bio || "";
+        mostrarBio(getApps()[0], $("bio"), perfil.bio);
         $("avatar").textContent = nome.charAt(0).toUpperCase();
 
         if (perfil.photoURL) mostrarFoto(perfil.photoURL);

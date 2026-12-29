@@ -1,3 +1,4 @@
+import { abrirFigurinhas, criarFigurinha, mostrarRecentes, fotoNoComentario, ativarTelaCheia, compartilharNoChat } from "./extras.js";
 import {
     initializeApp,
     getApps
@@ -43,6 +44,7 @@ const app = getApps().length
 
 const auth = getAuth(app);
 const db = getFirestore(app);
+mostrarRecentes(app);
 
 let currentUser = null;
 
@@ -93,6 +95,7 @@ ELEMENTOS E UTILITÁRIOS
 ========================================= */
 
 const postsContainer = document.getElementById("posts");
+if (postsContainer) ativarTelaCheia(postsContainer);
 
 function criarElemento(tag, classe, texto) {
     const elemento = document.createElement(tag);
@@ -841,7 +844,22 @@ function criarInteracoes(card, post, id) {
 
     sendComment.type = "submit";
 
+    const figura = document.createElement("button");
+    figura.type = "button";
+    figura.textContent = "🙂";
+    figura.addEventListener("click", () => abrirFigurinhas(f =>
+        addDoc(collection(db, "posts", id, "comments"), {
+            uid: currentUser.uid,
+            displayName: currentProfile.displayName,
+            username: currentProfile.username,
+            text: "Figurinha",
+            stickerURL: f.url,
+            creatorId: f.criador,
+            createdAt: serverTimestamp()
+        }).catch(() => mostrarAviso("Não foi possível comentar."))));
+
     commentsForm.append(
+        figura,
         commentInput,
         sendComment
     );
@@ -933,6 +951,8 @@ function criarInteracoes(card, post, id) {
                         text
                     );
 
+                    if (comment.stickerURL) text.replaceWith(criarFigurinha(comment.stickerURL, comment.creatorId));
+                    fotoNoComentario(item, comment);
                     commentsList.appendChild(item);
                 });
 
@@ -1013,7 +1033,7 @@ function criarInteracoes(card, post, id) {
 
     shareButton.addEventListener(
         "click",
-        async () => {
+        () => compartilharNoChat(post, async () => {
             const url = new URL(window.location.href);
 
             url.hash = "post-" + id;
@@ -1049,7 +1069,7 @@ function criarInteracoes(card, post, id) {
                     );
                 }
             }
-        }
+        })
     );
 
     /* =========================================
