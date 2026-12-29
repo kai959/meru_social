@@ -22,6 +22,8 @@ export function iniciarExtras(app) {
 // pontinho roxo sobre o avatar
 export function observarOnline(elemento, uid, comFoto) {
   elemento.style.position = "relative";
+  elemento.style.overflow = "visible";
+  elemento.querySelectorAll("img").forEach(i => i.style.borderRadius = "50%");
   const ponto = document.createElement("i");
   ponto.style.cssText = "position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#8b5cf6;border:2px solid #fff;display:none";
   elemento.append(ponto);
@@ -44,10 +46,14 @@ export function observarOnline(elemento, uid, comFoto) {
 export function observarDigitando(conversaId, texto) {
   digitando.get(conversaId)?.();
   const normal = texto.textContent;
+  let sumir;
+  const voltarTexto = () => { texto.textContent = normal; texto.style.color = ""; };
   digitando.set(conversaId, onSnapshot(collection(db, "conversations", conversaId, "typing"), s => {
     const outro = s.docs.some(d => d.id !== auth.currentUser?.uid);
     texto.textContent = outro ? "digitando..." : normal;
     texto.style.color = outro ? "#8b5cf6" : "";
+    clearTimeout(sumir);
+    sumir = setTimeout(voltarTexto, 4000);
   }, () => {}));
 }
 
@@ -162,6 +168,7 @@ export function aplicarTema(id) {
 
 function tela(titulo) {
   const t = document.createElement("div");
+  t.className = "meru-tela";
   t.style.cssText = "position:fixed;inset:0;z-index:9999;overflow:auto;padding:20px;background:#15121f;color:#fff;text-align:center";
   const fechar = document.createElement("button");
   fechar.textContent = "‹ Voltar";
@@ -285,6 +292,14 @@ export function ativarTelaCheia(feed) {
       voltar.remove();
     };
     document.body.append(voltar);
+    feed.querySelectorAll(".post-card").forEach(c => {
+      if (!c.querySelector(".post-card-text") || c.querySelector(".ler-mais")) return;
+      const mais = document.createElement("button");
+      mais.className = "ler-mais";
+      mais.textContent = "Ler mais";
+      mais.onclick = () => { mais.textContent = c.classList.toggle("aberta") ? "Ler menos" : "Ler mais"; };
+      c.append(mais);
+    });
     card.scrollIntoView();
   }
   feed.addEventListener("click", e => {

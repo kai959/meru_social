@@ -1,0 +1,32 @@
+/* visual de aplicativo, comum a todas as páginas */
+*{-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{font-family:system-ui,Roboto,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
+input,textarea{-webkit-user-select:text;user-select:text;border-radius:16px!important;outline:none}
+input:focus,textarea:focus{box-shadow:0 0 0 2px #8b5cf6}
+button{border-radius:14px;cursor:pointer;transition:transform .12s,filter .12s}
+button:active{transform:scale(.94);filter:brightness(1.15)}
+a{text-decoration:none}
+::-webkit-scrollbar{display:none}
+img{-webkit-user-drag:none}
+.post-card{border-radius:22px!important;box-shadow:0 6px 24px #0003;overflow:hidden}
+.message-bubble{border-radius:20px!important;box-shadow:0 1px 3px #0002}
+.so-figurinha{background:none!important;box-shadow:none!important;border:0!important;padding:0!important}
+.citacao{border-left:3px solid #c4b5fd;background:#0003;border-radius:8px;padding:5px 9px;margin-bottom:6px;font-size:12px;max-height:44px;overflow:hidden}
+.citacao b{display:block}
+.message-row{touch-action:pan-y;transition:transform .15s}
+.liked,.liked *{color:#8b5cf6!important;fill:#8b5cf6!important}
+.icone{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;vertical-align:middle}
+.meru-tela{background:linear-gradient(#221a3a,#100d19)!important;animation:subir .2s ease-out}
+.meru-tela h2{margin:8px 0 18px}
+.meru-tela input[type=file]{width:90%;padding:22px 10px;border:2px dashed #8b5cf6;color:#fff}
+.meru-tela input[type=file]::file-selector-button{padding:10px 16px;border:0;border-radius:12px;background:#8b5cf6;color:#fff}
+@keyframes subir{from{transform:translateY(30px);opacity:0}}
+.tela-cheia .post-card{box-shadow:none}
+.tela-cheia .scroll-title,.tela-cheia .post-card-text{position:absolute;left:14px;right:80px;margin:0;text-align:left}
+.tela-cheia .scroll-title{bottom:74px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tela-cheia .post-card-text{bottom:30px;font-size:13px;line-height:18px;max-height:36px;overflow:hidden;padding-top:6px;border-top:1px solid #fff4}
+.tela-cheia .aberta .scroll-title{white-space:normal;bottom:calc(36px + 30vh)}
+.tela-cheia .aberta .post-card-text{max-height:30vh;overflow:auto;background:#000d}
+.ler-mais{display:none}
+.tela-cheia .ler-mais{display:block;position:absolute;left:14px;bottom:6px;z-index:2;border:0;background:none;padding:0;font-weight:700}

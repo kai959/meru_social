@@ -725,6 +725,11 @@ function mostrarTelaConversa(conversa) {
     });
 
     cabecalho.append(voltar, avatar, informacoes, opcoes);
+    iniciarExtras(getApps()[0]);
+    if (conversa.type === "dm") {
+        const outro = conversa.participants.find(u => u !== currentUser.uid);
+        if (outro) observarOnline(avatar, outro);
+    }
 
     iniciarExtras(getApps()[0]);
     aplicarTema(conversa.id);
@@ -782,7 +787,7 @@ function mostrarTelaConversa(conversa) {
 
     const botaoFigura = criarElemento("button", "chat-attach-button");
     botaoFigura.type = "button";
-    botaoFigura.textContent = "🙂";
+    botaoFigura.innerHTML = icone("figura");
     botaoFigura.addEventListener("click", () => {
         const conversa = conversaAtual;
         abrirFigurinhas(f => enviarFigurinha(f, conversa));
@@ -1044,6 +1049,15 @@ function renderizarMensagens() {
             linha.appendChild(foto);
         }
 
+        if (mensagem.sticker) bolha.classList.add("so-figurinha");
+        if (mensagem.replyTo) {
+            const citacao = criarElemento("div", "citacao");
+            const autor = document.createElement("b");
+            autor.textContent = mensagem.replyTo.senderName || "Usuário";
+            citacao.append(autor, mensagem.replyTo.text || "Mídia");
+            bolha.prepend(citacao);
+        }
+        arrastarParaResponder(linha, mensagem);
         linha.appendChild(bolha);
 
         linha.addEventListener("contextmenu", evento => {
@@ -1190,7 +1204,7 @@ async function enviarMensagem() {
         notificarConversa(conversaId, texto);
 
         messageInput.value = "";
-        if (sendMessageButton) sendMessageButton.textContent = "🎤";
+        if (sendMessageButton) sendMessageButton.innerHTML = icone("mic");
         ajustarAlturaInput();
         cancelarResposta();
 
@@ -1297,6 +1311,7 @@ function observarDigitacao(conversaId) {
         conversaId,
         "typing"
     );
+    let sumirDigitando;
 
     unsubscribeDigitacao = onSnapshot(
         referencia,
@@ -1307,6 +1322,8 @@ function observarDigitacao(conversaId) {
 
             if (typingIndicator) {
                 typingIndicator.hidden = outrasPessoas.length === 0;
+                clearTimeout(sumirDigitando);
+                sumirDigitando = setTimeout(() => { typingIndicator.hidden = true; }, 4000);
 
                 if (outrasPessoas.length > 0) {
                     typingIndicator.textContent =
@@ -3097,7 +3114,7 @@ function configurarAudio(botao, input, anexo) {
     const textoOriginal = input.placeholder;
 
     const atualizar = () => {
-        botao.textContent = travado || input.value.trim() ? "➤" : "🎤";
+        botao.innerHTML = icone(travado || input.value.trim() ? "enviar" : "mic");
     };
     atualizar();
     input.addEventListener("input", atualizar);
@@ -3266,4 +3283,33 @@ async function enviarFigurinha(f, conversa) {
         console.error("Erro ao enviar figurinha:", error);
         mostrarAviso("Não foi possível enviar a figurinha.");
     }
+}
+
+function arrastarParaResponder(linha, mensagem) {
+    let x = null, y = 0, dx = 0;
+    const soltar = responder => {
+        linha.style.transform = "";
+        if (responder && dx > 60) responderMensagem(mensagem);
+        x = null;
+        dx = 0;
+    };
+    linha.addEventListener("pointerdown", e => { x = e.clientX; y = e.clientY; dx = 0; });
+    linha.addEventListener("pointermove", e => {
+        if (x === null) return;
+        const d = e.clientX - x;
+        if (d < 10 || Math.abs(e.clientY - y) > d) return;
+        dx = Math.min(d, 90);
+        linha.style.transform = `translateX(${dx}px)`;
+    });
+    linha.addEventListener("pointerup", () => soltar(true));
+    linha.addEventListener("pointercancel", () => soltar(false));
+}
+
+function icone(nome) {
+    const d = {
+        mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3",
+        enviar: "M4 4l17 8-17 8 3-8zM7 12h14",
+        figura: "M5 4h14v9l-7 7H5zM12 20v-4a3 3 0 0 1 3-3h4M9 9h.01M14 9h.01"
+    }[nome];
+    return `<svg class="icone" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 }
