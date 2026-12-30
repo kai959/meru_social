@@ -192,3 +192,58 @@ button:active, .create-group-button:active { transform: scale(.94); }
 .message-author-photo { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #3a3a42; font-size: 12px; font-weight: 700; }
 .message-author-photo img { width: 100%; height: 100%; object-fit: cover; }
 .message-author-name { display: block; width: 100%; margin-bottom: 3px; font-size: 12px; color: #b9a9ff; }
+
+
+/* MERU — acabamento visual */
+.chat-header,.chat-screen-header { backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.chat-screen { animation: meruChatIn .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes meruChatIn { from { opacity:0; transform:translateX(24px) scale(.99) } to { opacity:1; transform:none } }
+.typing-indicator { min-height:25px; padding:3px 18px 7px; display:flex; align-items:center; }
+.typing-indicator[hidden] { display:none !important; }
+.typing-dots { display:inline-flex; align-items:center; gap:5px; height:16px; padding:0 10px; }
+.typing-dots i { width:6px; height:6px; border-radius:50%; background:var(--accent,#9b7cff); opacity:.45; animation:meruTyping 1s infinite ease-in-out; }
+.typing-dots i:nth-child(2) { animation-delay:.16s }
+.typing-dots i:nth-child(3) { animation-delay:.32s }
+@keyframes meruTyping { 0%,60%,100% { transform:translateY(0); opacity:.38 } 30% { transform:translateY(-5px); opacity:1 } }
+.sticker-button { width:39px!important; height:39px!important; border-radius:13px!important; background:#7444d8!important; color:#fff!important; display:grid; place-items:center; }
+.sticker-button .icone { width:22px; height:22px; stroke:#fff; stroke-width:1.9; }
+.meru-audio-player { width:min(245px,62vw); display:grid; grid-template-columns:40px minmax(0,1fr) 37px; align-items:center; gap:9px; padding:5px 2px 3px; }
+.audio-play { width:38px; height:38px; display:grid; place-items:center; border-radius:50%; color:#fff; background:var(--accent-strong,#8055df); }
+.audio-play svg { width:19px; height:19px; fill:currentColor; }
+.audio-track { position:relative; height:28px; display:flex; align-items:center; cursor:pointer; overflow:hidden; }
+.audio-wave { width:100%; height:26px; display:flex; align-items:center; justify-content:space-between; gap:2px; }
+.audio-wave i { display:block; flex:1; max-width:3px; min-width:2px; height:var(--h,45%); border-radius:5px; background:color-mix(in srgb, var(--muted,#aaa) 72%, transparent); }
+.audio-wave i:nth-child(3n) { --h:72% } .audio-wave i:nth-child(4n) { --h:35% } .audio-wave i:nth-child(5n) { --h:88% } .audio-wave i:nth-child(7n) { --h:58% }
+.audio-progress { position:absolute; left:0; bottom:0; height:2px; width:0; background:var(--accent-strong,#8055df); border-radius:2px; pointer-events:none; }
+.audio-duration { font-size:10px; color:var(--muted,#999); text-align:right; font-variant-numeric:tabular-nums; }
+.message-bubble { transition:transform .18s ease, background .18s ease; }
+.message-row { animation:meruMessageIn .24s ease both; }
+@keyframes meruMessageIn { from { opacity:0; transform:translateY(7px) scale(.985) } to { opacity:1; transform:none } }
+
+
+/* VISUALIZADOR DE IMAGENS DAS DMs */
+.message-image { cursor: zoom-in; transition: transform .18s ease, filter .18s ease; }
+.message-image:active { transform: scale(.985); }
+.meru-image-viewer { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 56px 12px 18px; background: rgba(5, 5, 9, .96); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility .2s ease; }
+.meru-image-viewer.aberto { opacity: 1; visibility: visible; }
+.meru-image-viewer-photo { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 5px; transform: scale(.97); transition: transform .22s cubic-bezier(.2,.8,.2,1); }
+.meru-image-viewer.aberto .meru-image-viewer-photo { transform: scale(1); }
+.meru-image-viewer-actions { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; left: 14px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.meru-image-viewer-button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; background: rgba(35,30,48,.88); color: #fff; font: inherit; font-size: 13px; font-weight: 650; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.meru-image-viewer-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.meru-image-viewer-button:disabled { opacity: .55; }
+.meru-image-viewer-close { width: 42px; padding: 0; }
+body.meru-image-viewer-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .meru-image-viewer, .meru-image-viewer-photo, .message-image { transition: none; } }
+
+
+/* Presença online: indicador roxo ao lado/sobre a foto do perfil */
+.chat-avatar { position:relative; overflow:visible; }
+.chat-avatar img { border-radius:50%; }
+.chat-avatar > i {
+    width:11px !important; height:11px !important;
+    right:-1px !important; bottom:0 !important;
+    border:2px solid var(--background) !important;
+    background:#9b5cff !important;
+    box-shadow:0 0 0 1px rgba(155,92,255,.22);
+}

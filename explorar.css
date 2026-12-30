@@ -115,3 +115,11 @@ button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px sol
 /* SELO */
 .verified-badge { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 6px; border-radius: 50%; background: #8b5cf6; color: #2b2b31; font-size: 12px; font-weight: 900; vertical-align: middle; }
 #profile-menu button[hidden] { display: none; }
+
+
+/* MERU REDESIGN — acabamento responsivo */
+:root { --meru-ease:cubic-bezier(.2,.75,.25,1); }
+button,a,.friend-item,.post-card,.conversation-item,.notification-card { transition:transform .2s var(--meru-ease),background .2s ease,border-color .2s ease,opacity .2s ease; }
+button:active { transform:scale(.965); }
+input:focus,textarea:focus,[contenteditable="true"]:focus { border-color:var(--accent,#a18aff)!important; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#a18aff) 18%,transparent)!important; }
+.card,.post-card,.group-card,.post-composer,.conversation-item { border-radius:18px; }

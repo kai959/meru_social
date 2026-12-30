@@ -47,3 +47,10 @@ nav button, .folha button { padding: 14px; border-radius: 12px; text-align: left
 #visorConteudo img, #visorConteudo video { width: 100%; max-height: 75vh; object-fit: contain; border-radius: 14px; }
 @keyframes zoom { from { opacity: 0; transform: scale(.85); } }
 @keyframes subir { from { opacity: 0; translate: 0 22px; } }
+
+/* MERU REDESIGN — acabamento responsivo */
+:root { --meru-ease:cubic-bezier(.2,.75,.25,1); }
+button,a,.friend-item,.post-card,.conversation-item,.notification-card { transition:transform .2s var(--meru-ease),background .2s ease,border-color .2s ease,opacity .2s ease; }
+button:active { transform:scale(.965); }
+input:focus,textarea:focus,[contenteditable="true"]:focus { border-color:var(--accent,#a18aff)!important; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#a18aff) 18%,transparent)!important; }
+.card,.post-card,.group-card,.post-composer,.conversation-item { border-radius:18px; }

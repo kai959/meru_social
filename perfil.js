@@ -1,7 +1,7 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { mostrarBio } from "./extras.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyBeforeUpdateEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, writeBatch, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, writeBatch, getCountFromServer, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const app = getApps()[0] || initializeApp({
     apiKey: "AIzaSyB1agWvZyirc-akCIGbsjy1fpa1RP-3HOc",
@@ -303,7 +303,22 @@ $("aplicar").addEventListener("click", () => {
 });
 
 /* CONTADORES */
-const contar = async consulta => (await getCountFromServer(consulta)).data().count;
+const contar = async q => {
+    try {
+        return (await getCountFromServer(q)).data().count;
+    } catch {
+        try {
+            return (await getDocs(q)).size;
+        } catch (erro) {
+            const a = document.createElement("div");
+            a.textContent = "Erro ao carregar os números: " + erro.code;
+            a.style.cssText = "position:fixed;z-index:9999;left:12px;right:12px;bottom:90px;padding:12px;border-radius:12px;background:#6d28d9;color:#fff;text-align:center";
+            document.body.append(a);
+            setTimeout(() => a.remove(), 6000);
+            throw erro;
+        }
+    }
+};
 
 async function contarSeguidores(uid) {
     const follows = collection(db, "follows");

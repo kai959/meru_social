@@ -326,6 +326,8 @@ function criarAvatar(conversa) {
     const avatar = criarElemento("div", "chat-avatar");
 
     let foto = null;
+    const outroUid = conversa.type !== "group" && conversa.participants?.find(u => u !== currentUser.uid);
+    if (outroUid) avatar.dataset.foto = outroUid;
 
     if (conversa.type === "group") {
         foto = conversa.photoURL || null;
@@ -371,6 +373,7 @@ function criarItemConversa(conversa) {
     const nome = criarElemento("span", "conversation-name");
 
     nome.textContent = obterNomeConversa(conversa);
+    if (conversa.type !== "group") nome.dataset.selo = conversa.participants?.find(u => u !== currentUser.uid) || "";
 
     const horario = criarElemento("span", "conversation-time");
 
@@ -703,6 +706,8 @@ function mostrarTelaConversa(conversa) {
     const nome = criarElemento("h2");
     nome.textContent = obterNomeConversa(conversa);
 
+    if (conversa.type !== "group") nome.dataset.selo = conversa.participants?.find(u => u !== currentUser.uid) || "";
+
     const status = criarElemento("span");
     status.className = "chat-user-status";
     status.textContent = conversa.type === "group"
@@ -745,7 +750,7 @@ function mostrarTelaConversa(conversa) {
     digitacao.id = "typingIndicator";
     digitacao.hidden = true;
 
-    digitacao.textContent = "Digitando...";
+    digitacao.innerHTML = '<span class="typing-dots" aria-label="Digitando"><i></i><i></i><i></i></span>';
 
     const area = criarElemento("footer", "chat-input-area");
 
@@ -917,6 +922,98 @@ function carregarMensagens(conversaId) {
 }
 
 // ==========================================
+// VISUALIZADOR DE IMAGENS DAS DMs
+// ==========================================
+let visualizadorImagem = null;
+
+function criarVisualizadorImagem() {
+    if (visualizadorImagem) return visualizadorImagem;
+
+    const overlay = document.createElement("div");
+    overlay.className = "meru-image-viewer";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Imagem em tela cheia");
+
+    const imagem = document.createElement("img");
+    imagem.className = "meru-image-viewer-photo";
+    imagem.alt = "Imagem enviada na conversa";
+
+    const acoes = document.createElement("div");
+    acoes.className = "meru-image-viewer-actions";
+
+    const baixar = document.createElement("button");
+    baixar.type = "button";
+    baixar.className = "meru-image-viewer-button";
+    baixar.setAttribute("aria-label", "Baixar imagem");
+    baixar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg><span>Baixar</span>';
+
+    const fechar = document.createElement("button");
+    fechar.type = "button";
+    fechar.className = "meru-image-viewer-button meru-image-viewer-close";
+    fechar.setAttribute("aria-label", "Fechar imagem");
+    fechar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+
+    acoes.append(baixar, fechar);
+    overlay.append(imagem, acoes);
+    document.body.appendChild(overlay);
+
+    const fecharViewer = () => {
+        overlay.classList.remove("aberto");
+        document.body.classList.remove("meru-image-viewer-open");
+        setTimeout(() => { if (!overlay.classList.contains("aberto")) imagem.removeAttribute("src"); }, 180);
+    };
+
+    fechar.addEventListener("click", fecharViewer);
+    overlay.addEventListener("click", evento => {
+        if (evento.target === overlay) fecharViewer();
+    });
+    baixar.addEventListener("click", async () => {
+        const url = imagem.src;
+        if (!url) return;
+        const nome = `meru-imagem-${Date.now()}.jpg`;
+        baixar.disabled = true;
+        try {
+            const resposta = await fetch(url);
+            if (!resposta.ok) throw new Error("Não foi possível baixar a imagem");
+            const blob = await resposta.blob();
+            const temporaria = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = temporaria;
+            link.download = nome;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(temporaria), 1500);
+        } catch (erro) {
+            // Fallback para URLs que não permitem fetch por CORS.
+            const link = document.createElement("a");
+            link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.download = nome;
+            link.click();
+        } finally {
+            baixar.disabled = false;
+        }
+    });
+
+    document.addEventListener("keydown", evento => {
+        if (evento.key === "Escape" && overlay.classList.contains("aberto")) fecharViewer();
+    });
+
+    visualizadorImagem = { overlay, imagem };
+    return visualizadorImagem;
+}
+
+function abrirImagemEmTelaCheia(url) {
+    if (!url) return;
+    const viewer = criarVisualizadorImagem();
+    viewer.imagem.src = url;
+    viewer.overlay.classList.add("aberto");
+    document.body.classList.add("meru-image-viewer-open");
+}
+
 // RENDERIZAR MENSAGENS
 // ==========================================
 
@@ -953,17 +1050,61 @@ function renderizarMensagens() {
             imagem.src = mensagem.imageURL || "";
             imagem.alt = "Imagem enviada";
             imagem.className = "message-image";
+            imagem.loading = "lazy";
+            imagem.decoding = "async";
+            imagem.tabIndex = 0;
+            imagem.setAttribute("role", "button");
+            imagem.setAttribute("aria-label", "Abrir imagem em tela cheia");
+            imagem.addEventListener("click", () => abrirImagemEmTelaCheia(imagem.src));
+            imagem.addEventListener("keydown", evento => {
+                if (evento.key === "Enter" || evento.key === " ") {
+                    evento.preventDefault();
+                    abrirImagemEmTelaCheia(imagem.src);
+                }
+            });
 
             bolha.appendChild(imagem);
 
         } else if (mensagem.type === "audio") {
+            const player = criarElemento("div", "meru-audio-player");
             const audio = document.createElement("audio");
-            audio.controls = true;
             audio.preload = "metadata";
             audio.src = mensagem.audioURL || "";
-            audio.style.maxWidth = "220px";
+            audio.setAttribute("aria-label", "Áudio recebido");
 
-            bolha.appendChild(audio);
+            const play = criarElemento("button", "audio-play");
+            play.type = "button";
+            play.setAttribute("aria-label", "Reproduzir áudio");
+            play.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+
+            const trilha = criarElemento("div", "audio-track");
+            const onda = criarElemento("div", "audio-wave");
+            onda.innerHTML = Array.from({length: 28}, () => '<i></i>').join("");
+            const progresso = criarElemento("span", "audio-progress");
+            trilha.append(onda, progresso);
+
+            const duracao = criarElemento("span", "audio-duration");
+            duracao.textContent = "0:00";
+            play.addEventListener("click", async () => {
+                if (audio.paused) {
+                    document.querySelectorAll(".meru-audio-player audio").forEach(a => { if (a !== audio) a.pause(); });
+                    try { await audio.play(); } catch {}
+                } else audio.pause();
+            });
+            audio.addEventListener("play", () => { play.classList.add("playing"); play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM15 5h4v14h-4z"/></svg>'; });
+            audio.addEventListener("pause", () => { play.classList.remove("playing"); play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'; });
+            audio.addEventListener("loadedmetadata", () => { duracao.textContent = formatarDuracaoAudio(audio.duration); });
+            audio.addEventListener("timeupdate", () => {
+                const pct = audio.duration ? audio.currentTime / audio.duration * 100 : 0;
+                progresso.style.width = pct + "%";
+                duracao.textContent = formatarDuracaoAudio(audio.currentTime);
+            });
+            audio.addEventListener("ended", () => { progresso.style.width = "0%"; duracao.textContent = formatarDuracaoAudio(audio.duration); });
+            trilha.addEventListener("click", e => {
+                if (audio.duration) audio.currentTime = Math.max(0, Math.min(1, (e.clientX - trilha.getBoundingClientRect().left) / trilha.clientWidth)) * audio.duration;
+            });
+            player.append(audio, play, trilha, duracao);
+            bolha.appendChild(player);
 
         } else if (mensagem.type === "group-invite") {
             const convite = criarElemento("div", "group-invite-message");
@@ -1034,6 +1175,7 @@ function renderizarMensagens() {
 
             const foto = criarElemento("span", "message-author-photo");
             foto.textContent = nomeAutor.charAt(0).toUpperCase();
+            foto.dataset.foto = mensagem.senderId;
 
             if (autor.photoURL) {
                 const img = document.createElement("img");
@@ -1044,6 +1186,7 @@ function renderizarMensagens() {
 
             const rotulo = criarElemento("strong", "message-author-name");
             rotulo.textContent = nomeAutor;
+            rotulo.dataset.selo = mensagem.senderId;
 
             bolha.prepend(rotulo);
             linha.appendChild(foto);
@@ -1278,6 +1421,10 @@ async function atualizarDigitacao() {
     );
 
     try {
+        if (messageInput && !messageInput.value.trim()) {
+            await deleteDoc(referencia);
+            return;
+        }
         await setDoc(referencia, {
             uid: currentUser.uid,
             displayName: currentProfile?.displayName || "Usuário",
@@ -1312,25 +1459,26 @@ function observarDigitacao(conversaId) {
         "typing"
     );
     let sumirDigitando;
+    let primeira = true;
+    if (typingIndicator) typingIndicator.hidden = true;
 
     unsubscribeDigitacao = onSnapshot(
         referencia,
         snapshot => {
-            const outrasPessoas = snapshot.docs.filter(
-                documento => documento.id !== currentUser.uid
-            );
-
-            if (typingIndicator) {
-                typingIndicator.hidden = outrasPessoas.length === 0;
-                clearTimeout(sumirDigitando);
-                sumirDigitando = setTimeout(() => { typingIndicator.hidden = true; }, 4000);
-
-                if (outrasPessoas.length > 0) {
-                    typingIndicator.textContent =
-                        outrasPessoas[0].data().displayName +
-                        " está digitando...";
-                }
+            // a primeira leitura pode trazer registros velhos: ignora
+            if (primeira) {
+                primeira = false;
+                return;
             }
+            if (!typingIndicator) return;
+            snapshot.docChanges().forEach(mudanca => {
+                if (mudanca.doc.id === currentUser.uid) return;
+                clearTimeout(sumirDigitando);
+                typingIndicator.hidden = mudanca.type === "removed";
+                if (mudanca.type === "removed") return;
+                typingIndicator.textContent = mudanca.doc.data().displayName + " está digitando...";
+                sumirDigitando = setTimeout(() => { typingIndicator.hidden = true; }, 4000);
+            });
         },
         error => {
             console.error("Erro no indicador de digitação:", error);
@@ -3289,7 +3437,8 @@ function arrastarParaResponder(linha, mensagem) {
     let x = null, y = 0, dx = 0;
     const soltar = responder => {
         linha.style.transform = "";
-        if (responder && dx > 60) responderMensagem(mensagem);
+        if (responder && dx > 32) responderMensagem(mensagem);
+        linha.style.transition = "transform .34s cubic-bezier(.22,1,.36,1)";
         x = null;
         dx = 0;
     };
@@ -3298,7 +3447,9 @@ function arrastarParaResponder(linha, mensagem) {
         if (x === null) return;
         const d = e.clientX - x;
         if (d < 10 || Math.abs(e.clientY - y) > d) return;
-        dx = Math.min(d, 90);
+        dx = Math.min((d - 10) * 0.48, 54);
+        linha.style.transition = "transform .07s linear";
+        linha.style.willChange = "transform";
         linha.style.transform = `translateX(${dx}px)`;
     });
     linha.addEventListener("pointerup", () => soltar(true));
@@ -3309,7 +3460,14 @@ function icone(nome) {
     const d = {
         mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3",
         enviar: "M4 4l17 8-17 8 3-8zM7 12h14",
-        figura: "M5 4h14v9l-7 7H5zM12 20v-4a3 3 0 0 1 3-3h4M9 9h.01M14 9h.01"
+        figura: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 10h.01M15.5 10h.01M8.5 14c1 2 6 2 7 0"
     }[nome];
     return `<svg class="icone" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+}
+
+
+function formatarDuracaoAudio(segundos) {
+    if (!Number.isFinite(segundos)) return "0:00";
+    const total = Math.floor(segundos);
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
 }

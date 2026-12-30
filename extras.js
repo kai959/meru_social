@@ -105,7 +105,7 @@ export function mostrarBio(app, el, texto) {
   el.replaceChildren();
   el.style.whiteSpace = "pre-wrap";
   let primeiro = null;
-  for (const parte of (texto || "Toque para adicionar uma bio").split(/(https?:\/\/\S+)/)) {
+  for (const parte of (texto || "Adicione uma bio").split(/(https?:\/\/\S+)/)) {
     const span = document.createElement("span");
     span.textContent = parte;
     if (/^https?:\/\//.test(parte)) { span.style.color = "#8b5cf6"; primeiro ||= parte; }
@@ -115,25 +115,51 @@ export function mostrarBio(app, el, texto) {
     const abrir = document.createElement("button");
     abrir.type = "button";
     abrir.textContent = "Abrir link";
-    abrir.style.cssText = "display:block;margin:8px auto 0;padding:8px 16px;border:0;border-radius:20px;background:#8b5cf6;color:#fff";
+    abrir.style.cssText = "display:block;margin:8px auto 0 0;padding:8px 16px;border:0;border-radius:20px;background:#8b5cf6;color:#fff";
     abrir.onclick = e => { e.stopPropagation(); window.open(primeiro, "_blank"); };
     el.append(abrir);
   }
-  el.onclick = () => editarBio(app, el, texto || "");
+  el.onclick = null;
+  el.style.position = "relative";
+  el.style.paddingRight = "40px";
+  const lapis = document.createElement("button");
+  lapis.type = "button";
+  lapis.setAttribute("aria-label", "Editar bio");
+  lapis.style.cssText = "position:absolute;right:0;top:0;width:34px;height:34px;padding:8px;border:0;border-radius:50%;background:#1d1d21;color:#fff";
+  lapis.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>';
+  lapis.onclick = () => editarBio(app, el, texto || "");
+  el.append(lapis);
 }
 
 function editarBio(app, el, atual) {
   const fundo = document.createElement("div");
-  fundo.style.cssText = "position:fixed;inset:0;z-index:9999;background:#000a;display:grid;place-content:center;gap:10px";
+  fundo.style.cssText = "position:fixed;inset:0;z-index:9999;background:#000b;display:flex;align-items:flex-end";
+  const folha = document.createElement("div");
+  folha.style.cssText = "width:100%;box-sizing:border-box;background:#121214;border-radius:24px 24px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px";
+  const titulo = document.createElement("strong");
+  titulo.textContent = "Editar bio";
+  titulo.style.fontSize = "18px";
   const campo = document.createElement("textarea");
+  campo.className = "com-mencao";
   campo.value = atual;
   campo.maxLength = 200;
-  campo.style.cssText = "width:80vw;height:120px;padding:10px;border-radius:12px;font-size:16px";
+  campo.placeholder = "Fale sobre você. Use @ e #";
+  campo.style.cssText = "height:130px;resize:none;padding:14px;border:1px solid #232327;border-radius:14px;background:#000;color:#fff;font:16px/1.5 inherit";
+  const conta = document.createElement("small");
+  conta.style.cssText = "text-align:right;color:#8b8b93";
+  const contar = () => conta.textContent = campo.value.length + "/200";
+  campo.addEventListener("input", contar);
+  contar();
   const salvar = document.createElement("button");
   salvar.textContent = "Salvar bio";
   const cancelar = document.createElement("button");
   cancelar.textContent = "Cancelar";
-  for (const b of [salvar, cancelar]) b.style.cssText = "padding:12px;border:0;border-radius:12px";
+  salvar.style.cssText = "padding:14px;border:0;border-radius:14px;background:#fafafa;color:#000;font-weight:800";
+  cancelar.style.cssText = "padding:10px;border:0;background:none;color:#8b8b93";
+  folha.append(titulo, campo, conta, salvar, cancelar);
+  fundo.append(folha);
+  document.body.append(fundo);
+  campo.focus();
   cancelar.onclick = () => fundo.remove();
   salvar.onclick = async () => {
     const bio = campo.value.trim();
@@ -149,8 +175,6 @@ function editarBio(app, el, atual) {
       salvar.textContent = "Erro: confira as regras";
     }
   };
-  fundo.append(campo, salvar, cancelar);
-  document.body.append(fundo);
 }
 
 // ===== Tema por conversa (salvo só neste aparelho) =====
@@ -230,11 +254,19 @@ export async function abrirMidias(conversa, meuUid, nome) {
   foto.textContent = nome.charAt(0).toUpperCase();
   const grade = document.createElement("div");
   grade.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:24px";
-  t.append(foto, grade);
+  const eNome = document.createElement("strong"), arroba = document.createElement("span");
+  eNome.textContent = nome;
+  eNome.style.cssText = "display:block;margin-top:12px;font-size:20px;text-align:center";
+  arroba.style.cssText = "display:block;color:#a78bfa;text-align:center";
+  t.append(foto, eNome, arroba, grade);
   if (conversa.type === "dm") {
     const outro = conversa.participants.find(u => u !== meuUid);
+    eNome.onclick = arroba.onclick = () => location.href = "explorar.html?u=" + encodeURIComponent(outro);
     getDoc(doc(db, "publicUsers", outro)).then(s => {
+      const user = s.data()?.username;
+      if (user) arroba.textContent = "@" + user.replace(/^@/, "");
       const url = s.data()?.photoURL;
+      if (url) foto.onclick = () => window.verFoto(url);
       if (url) { foto.textContent = ""; foto.style.backgroundImage = `url("${url}")`; }
     });
   }
@@ -254,6 +286,7 @@ export async function abrirMidias(conversa, meuUid, nome) {
 // ===== Foto ao lado de cada comentário =====
 const fotos = new Map();
 export function fotoNoComentario(item, comment) {
+  item.dataset.autor = comment.uid || "";
   const foto = document.createElement("div");
   foto.style.cssText = "float:left;width:34px;height:34px;margin-right:10px;border-radius:50%;background:#8b5cf6 center/cover;color:#fff;text-align:center;line-height:34px";
   foto.textContent = String(comment.displayName || "U").charAt(0).toUpperCase();
@@ -269,40 +302,230 @@ export function fotoNoComentario(item, comment) {
 export function ativarTelaCheia(feed) {
   const css = document.createElement("style");
   css.textContent = `
-  .tela-cheia{position:fixed!important;inset:0;z-index:9000;margin:0!important;max-width:none!important;overflow-y:auto;scroll-snap-type:y mandatory;background:#000;color:#fff;display:block!important}
-  .tela-cheia .post-card{position:relative;height:100%;margin:0!important;border:0;border-radius:0;background:#000;color:#fff;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+  .tela-cheia{position:fixed!important;inset:0;z-index:9000;margin:0!important;padding:0!important;max-width:none!important;overflow-y:auto;overflow:hidden;touch-action:pan-x;scroll-behavior:auto!important;background:#0d0c12!important;display:block!important}
+  .tela-cheia .so-texto .post-card-text,.tela-cheia .tc-legenda.aberta{touch-action:pan-y}
+  .tela-cheia.so-videos>:not(:has(video)){display:none!important}
+  .tela-cheia .post-card{position:relative;height:100%;margin:0!important;padding:0!important;border:0;border-radius:0!important;box-shadow:none;transform:none!important;background:#0d0c12;color:#fff;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
   .tela-cheia .post-card *{color:#fff}
-  .tela-cheia .post-image,.tela-cheia .scroll-video{width:100%!important;max-height:65vh!important;object-fit:contain}
-  .tela-cheia .post-action-buttons{position:absolute;right:8px;bottom:110px;display:flex;flex-direction:column;gap:14px;z-index:2}
-  .tela-cheia .comments-panel{position:absolute;left:0;right:0;bottom:0;max-height:50%;overflow:auto;background:#000d;z-index:3}
-  .fechar-cheia{position:fixed;top:14px;left:14px;z-index:9001;border:0;border-radius:20px;padding:8px 14px;background:#000a;color:#fff}`;
+  .tela-cheia .post-card-header,.tela-cheia .scroll-title,.tela-cheia .post-card:not(.so-texto) .post-card-content>.post-card-text{display:none}
+  .tela-cheia .post-card-content{position:absolute;inset:0;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:bottom .28s,padding .28s}
+  .tela-cheia .so-texto .post-card-text{padding:0 70px 0 24px;font-size:22px;line-height:1.4;max-height:60%;overflow:auto}
+  .tela-cheia .scroll-post{flex:1 0 100%;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;border-radius:0;margin:0;display:flex;justify-content:center;align-items:center}
+  .tela-cheia .scroll-video{width:100%!important;height:100%!important;max-height:none!important;margin:0;border-radius:0;object-fit:cover;aspect-ratio:auto!important;max-width:none}
+  .tela-cheia .post-image-gallery{display:flex;width:100%;height:100%;margin:0;gap:0;overflow-x:auto;scroll-snap-type:x mandatory}
+  .tela-cheia .post-image{flex:0 0 100%;width:100%!important;height:100%!important;max-height:none!important;border-radius:0;object-fit:contain;scroll-snap-align:center}
+  .tela-cheia .post-interactions{position:static;margin:0;padding:0;border:0}
+  .tela-cheia .post-action-buttons{position:absolute;right:8px;bottom:72px;display:flex;flex-direction:column;gap:18px;z-index:2;border:0;padding:0}
+  .tela-cheia .post-action{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:52px;padding:0;background:none;border:0;font-size:12px;font-weight:600;filter:drop-shadow(0 1px 3px #000a)}
+  .tela-cheia .post-action svg{width:29px;height:29px}
+  .tela-cheia .post-action-share .action-count{display:none}
+  .tela-cheia .post-menu-area{position:absolute;right:14px;bottom:18px;z-index:3}
+  .tela-cheia .post-menu{top:auto;bottom:100%;right:0}
+  .tc-info,.tc-progresso,.c-tempo,.c-autor,.c-nome,.c-emojis,.c-eu,.c-ver,.c-para{display:none}
+  .tela-cheia .tc-info{display:block;position:absolute;left:0;right:0;bottom:0;padding:50px 76px calc(16px + env(safe-area-inset-bottom)) 14px;background:none;z-index:1;text-shadow:0 1px 3px #000a}
+  .tc-autor{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px}
+  .tc-foto{width:38px;height:38px;border-radius:50%;border:2px solid #8b5cf6;background:#8b5cf6 var(--foto,none) center/cover;display:grid;place-items:center}
+  .tc-legenda{margin-top:10px;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tc-legenda.aberta{white-space:pre-wrap;max-height:35vh;overflow:auto}
+  .tela-cheia .tc-progresso{display:block;position:absolute;left:0;bottom:0;height:3px;width:0;background:#8b5cf6;z-index:2}
+  .fechar-cheia{position:fixed;top:0;left:0;right:0;z-index:9001;padding:calc(14px + env(safe-area-inset-top)) 16px 24px;font-size:20px;font-weight:800;background:none;text-shadow:0 1px 3px #000a;color:#fff;pointer-events:none}
+  .fechar-cheia span{pointer-events:auto;display:inline-block;padding-right:14px}
+
+  body.cheia .meru-toast{z-index:9999}
+  body.cheia.comments-sheet-visible .tela-cheia{overflow:hidden}
+  body.cheia.comments-sheet-visible .post-card-content{bottom:66%;padding:10px 12px;box-sizing:border-box}
+  body.cheia.comments-sheet-visible .scroll-video{width:auto!important;max-width:100%!important;object-fit:contain;border-radius:18px}
+  body.cheia.comments-sheet-visible :is(.post-action-buttons,.post-menu-area,.tc-info),body.cheia.comments-sheet-visible .fechar-cheia{display:none}
+  body .comments-panel.sheet-open{height:66%;max-height:none;padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:26px 26px 0 0;background:#17151f;box-shadow:0 -1px 0 #8b5cf655}
+  body .comments-panel.sheet-open:has(.comment-input:focus){height:90%}
+  body .comments-sheet-header{min-height:54px;padding-top:8px;touch-action:none;border-bottom:1px solid #ffffff0f}
+  body .comments-sheet-handle{top:8px;background:#4a4658}
+  body .comments-sheet-title{font-size:15px;font-weight:800}
+  body .comments-sheet-title::after{content:".";color:#8b5cf6;font-size:22px}
+  body .comments-sheet-close{right:12px;top:14px;background:#ffffff12}
+  body .sheet-open .comments-list{padding:8px 0}
+  body .comment-item{position:relative;margin:0;padding:8px 14px 4px 62px;background:none;border:0;border-radius:0;overflow:visible!important;color:#fff}
+  body .comment-item>div[style]{position:absolute;left:14px;top:10px;float:none!important;width:38px!important;height:38px!important;line-height:38px!important;margin:0!important;box-shadow:0 0 0 2px #8b5cf6}
+  body .comment-author-line{display:flex;align-items:center;gap:6px;margin:0 0 4px}
+  body .comment-author,body .comment-username{display:none}
+  body .c-nome{display:inline;font-size:13px;font-weight:700}
+  body .c-tempo,body .c-autor{display:inline;font-size:11px;color:#8f8a9e}
+  body .c-autor{color:#a78bfa;font-weight:700}
+  body .comment-text{width:fit-content;max-width:100%;box-sizing:border-box;margin:0;padding:9px 13px;border-radius:4px 16px 16px 16px;background:#242130;font-size:14px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
+  body .comment-text .c-mencao{color:#a78bfa;font-weight:600}
+  body .c-acoes{display:flex;gap:18px;padding:2px 4px}
+  body .c-acoes button,.c-acoes button{border:0;background:none;padding:5px 0;color:#8f8a9e;font-size:12px;font-weight:700}
+  body .c-acoes .c-apagar{color:#f87171}
+  body .c-resposta{padding-left:98px}
+  body .c-resposta>div[style]{left:62px;width:28px!important;height:28px!important;line-height:28px!important}
+  body .c-grupo:not(.aberto){display:none}
+  body .c-ver{display:block;margin:0;padding:6px 0 6px 62px;border:0;background:none;color:#a78bfa;font-size:12px;font-weight:700}
+  body .c-para:not([hidden]){display:block;width:100%;border:0;border-radius:0;padding:8px 16px;text-align:left;background:#221d33;color:#c4b5fd;font-size:12px}
+  body .c-emojis{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 2px;border-top:1px solid #ffffff0f}
+  body .c-emojis button{flex:1;min-width:36px;height:36px;padding:0;border:0;border-radius:18px;background:#ffffff0d;font-size:19px}
+  body .sheet-open .comment-form{display:flex;align-items:center;gap:8px;padding:8px 12px 12px;border:0;background:#17151f}
+  body .c-eu{display:block;flex:0 0 36px}
+  body .c-eu>div{float:none!important;margin:0!important;width:36px!important;height:36px!important;line-height:36px!important}
+  body .sheet-open .comment-input{flex:1;min-width:0;height:44px;padding:0 16px;border:1px solid #ffffff14;border-radius:22px!important;background:#242130;color:#fff}
+  body .comment-form>.c-figura{order:2;flex:0 0 38px;height:38px;padding:7px;border:0;background:none;color:#c4b5fd}
+  body .comment-send{order:3;flex:0 0 40px;height:40px;padding:10px;border:0;border-radius:50%;background:#8b5cf6;color:#fff}
+  body .comment-input:placeholder-shown~.comment-send{display:none}`;
   document.head.append(css);
   let marca, voltar;
+  function decorar() {
+    feed.querySelectorAll(".post-card").forEach(c => {
+      if (c.querySelector(".tc-info")) return;
+      const texto = c.querySelector(".post-card-text");
+      const titulo = c.querySelector(".scroll-title")?.textContent;
+      const video = c.querySelector("video");
+      const soTexto = !video && !c.querySelector(".post-image,.group-post-name");
+      c.classList.toggle("so-texto", soTexto);
+      const info = document.createElement("div");
+      info.className = "tc-info";
+      const autor = document.createElement("div");
+      autor.className = "tc-autor";
+      const foto = document.createElement("span");
+      foto.className = "tc-foto";
+      foto.textContent = c.querySelector(".post-avatar")?.textContent || "";
+      const nome = document.createElement("span");
+      nome.textContent = c.querySelector(".post-author-name")?.textContent || "";
+      autor.append(foto, nome);
+      info.append(autor);
+      const legenda = document.createElement("div");
+      legenda.className = "tc-legenda";
+      if (titulo) legenda.append(titulo, texto && !soTexto ? " · " : "");
+      if (texto && !soTexto) legenda.append(...texto.cloneNode(true).childNodes);
+      if (legenda.textContent) {
+        legenda.onclick = () => legenda.classList.toggle("aberta");
+        info.append(legenda);
+      }
+      c.append(info);
+      if (video) {
+        const barra = document.createElement("div");
+        barra.className = "tc-progresso";
+        video.addEventListener("timeupdate", () => barra.style.width = (video.currentTime / video.duration * 100 || 0) + "%");
+        c.append(barra);
+      }
+      if (c.dataset.uid) getDoc(doc(db, "publicUsers", c.dataset.uid)).then(p => {
+        const url = p.data()?.photoURL;
+        if (url) { foto.textContent = ""; foto.style.setProperty("--foto", `url("${url}")`); }
+      }).catch(() => {});
+    });
+  }
+  new MutationObserver(() => { if (feed.classList.contains("tela-cheia")) decorar(); }).observe(feed, { childList: true });
+  let som = true, espera;
+  const visiveis = () => [...feed.children].filter(c => c.offsetHeight);
+  // arrasto pesado entre publicações
+  let toque = null, quadro = 0;
+  const comentando = () => document.body.classList.contains("comments-sheet-visible");
+  function irPara(destino) {
+    cancelAnimationFrame(quadro);
+    const de = feed.scrollTop, inicio = performance.now();
+    const passo = agora => {
+      const t = Math.min(1, (agora - inicio) / 420);
+      feed.scrollTop = de + (destino - de) * (1 - Math.pow(1 - t, 4));
+      if (t < 1) quadro = requestAnimationFrame(passo);
+      else { quadro = 0; tocarAtual(); }
+    };
+    quadro = requestAnimationFrame(passo);
+  }
+  feed.addEventListener("touchstart", e => {
+    toque = null;
+    if (!feed.classList.contains("tela-cheia") || comentando() || quadro || e.touches.length > 1 ||
+        e.target.closest("button,.tc-legenda.aberta,.so-texto .post-card-text")) return;
+    const p = e.touches[0];
+    toque = { x: p.clientX, y: p.clientY, topo: feed.scrollTop, t: e.timeStamp, dy: 0, eixo: "" };
+  }, { passive: true });
+  feed.addEventListener("touchmove", e => {
+    if (!toque) return;
+    const dx = e.touches[0].clientX - toque.x, dy = e.touches[0].clientY - toque.y;
+    if (!toque.eixo && Math.hypot(dx, dy) > 12) toque.eixo = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+    if (toque.eixo !== "y") return;
+    toque.dy = dy;
+    if (toque.pintando) return;
+    const atual = toque;
+    atual.pintando = requestAnimationFrame(() => {
+      atual.pintando = 0;
+      if (toque === atual) feed.scrollTop = atual.topo - (atual.dy - Math.sign(atual.dy) * 12) * 0.45;
+    });
+  }, { passive: true });
+  function soltar(e) {
+    if (!toque) return;
+    const { dy, topo, t, eixo } = toque;
+    toque = null;
+    if (eixo !== "y") return;
+    const h = feed.clientHeight;
+    const passa = e.type === "touchend" && (Math.abs(dy) > h * 0.18 || (Math.abs(dy) > 55 && e.timeStamp - t < 250));
+    const atual = Math.round(topo / h);
+    const alvo = Math.max(0, Math.min(visiveis().length - 1, atual + (passa ? (dy < 0 ? 1 : -1) : 0)));
+    irPara(alvo * h);
+  }
+  feed.addEventListener("touchend", soltar);
+  feed.addEventListener("touchcancel", soltar);
+  window.addEventListener("resize", () => {
+    if (feed.classList.contains("tela-cheia")) feed.scrollTop = Math.round(feed.scrollTop / feed.clientHeight) * feed.clientHeight;
+  });
+  function tocarAtual() {
+    if (!feed.classList.contains("tela-cheia") || !feed.clientHeight || toque || quadro) return;
+    const lista = visiveis();
+    const atual = lista[Math.round(feed.scrollTop / feed.clientHeight)];
+    lista.forEach(c => {
+      const v = c.querySelector("video");
+      if (!v) return;
+      if (c !== atual) return v.pause();
+      v.muted = !som;
+      v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    });
+    // rolagem sem fim: no último, o primeiro vai para o final da fila
+    if (lista.length > 1 && atual === lista.at(-1)) {
+      const altura = lista[0].offsetHeight, topo = feed.scrollTop;
+      feed.append(lista[0]);
+      feed.scrollTop = topo - altura;
+    }
+  }
+  feed.addEventListener("scroll", () => { clearTimeout(espera); espera = setTimeout(tocarAtual, 120); }, { passive: true });
+  feed.addEventListener("click", e => {
+    if (feed.classList.contains("tela-cheia") && e.target.matches("video")) som = !e.target.muted;
+  });
   function abrir(card) {
+    som = true;
+    feed.classList.toggle("so-videos", !!card.querySelector("video"));
     marca = document.createComment("feed");
     feed.before(marca);
     document.body.append(feed);
     feed.classList.add("tela-cheia");
-    voltar = document.createElement("button");
+    document.body.classList.add("cheia");
+    voltar = document.createElement("div");
     voltar.className = "fechar-cheia";
-    voltar.textContent = "‹ Voltar";
-    voltar.onclick = () => {
-      feed.classList.remove("tela-cheia");
+    const seta = document.createElement("span");
+    seta.textContent = "←";
+    seta.setAttribute("role", "button");
+    seta.setAttribute("aria-label", "Voltar");
+    const sair = () => {
+      window.removeEventListener("popstate", aoVoltar);
+      document.querySelector(".comments-panel.sheet-open")?._closeSheet();
+      feed.classList.remove("tela-cheia", "so-videos");
+      [...feed.children].sort((a, b) => a.dataset.ordem - b.dataset.ordem).forEach(c => feed.append(c));
+      document.body.classList.remove("cheia");
       marca.replaceWith(feed);
       voltar.remove();
     };
+    function aoVoltar() { if (!history.state?.cheia) sair(); }
+    history.pushState({ cheia: true }, "");
+    window.addEventListener("popstate", aoVoltar);
+    seta.onclick = () => history.state?.cheia ? history.back() : sair();
+    voltar.append(seta, "Publicações");
     document.body.append(voltar);
-    feed.querySelectorAll(".post-card").forEach(c => {
-      if (!c.querySelector(".post-card-text") || c.querySelector(".ler-mais")) return;
-      const mais = document.createElement("button");
-      mais.className = "ler-mais";
-      mais.textContent = "Ler mais";
-      mais.onclick = () => { mais.textContent = c.classList.toggle("aberta") ? "Ler menos" : "Ler mais"; };
-      c.append(mais);
-    });
-    card.scrollIntoView();
+    decorar();
+    card.scrollIntoView({ behavior: "instant" });
+    setTimeout(tocarAtual, 60);
   }
   feed.addEventListener("click", e => {
+    const sheet = document.querySelector(".comments-panel.sheet-open");
+    if (sheet && e.target.closest(".post-card") && e.target.closest(".post-image,.scroll-video,video")) {
+      sheet._closeSheet?.();
+      return;
+    }
     const card = e.target.closest(".post-card");
     if (!card) return;
     if (!feed.classList.contains("tela-cheia")) {
@@ -362,6 +585,18 @@ export async function compartilharNoChat(post, outrosApps) {
   }
 }
 
+// Transforma uma tela cheia em painel que sobe de baixo
+function folha(t, altura) {
+  const fundo = document.createElement("div");
+  fundo.style.cssText = "position:fixed;inset:0;z-index:9998;background:#0009";
+  const fechar = t.remove.bind(t);
+  t.remove = () => { fundo.remove(); fechar(); };
+  fundo.onclick = () => t.remove();
+  document.body.append(fundo);
+  Object.assign(t.style, { top: "auto", height: altura, boxSizing: "border-box", borderRadius: "24px 24px 0 0", background: "#121214" });
+  t.querySelector("button").textContent = "✕ Fechar";
+}
+
 // ===== Figurinhas (salvas neste aparelho) =====
 const salvas = () => { try { return JSON.parse(localStorage.getItem("figurinhas")) || []; } catch { return []; } };
 const guardar = f => localStorage.setItem("figurinhas",
@@ -369,11 +604,18 @@ const guardar = f => localStorage.setItem("figurinhas",
 
 export function abrirFigurinhas(enviar) {
   const t = tela("Figurinhas");
+  folha(t, "60vh");
   const criar = document.createElement("input");
   criar.type = "file";
   criar.accept = "image/*";
   const aviso = document.createElement("p");
-  aviso.textContent = "Escolha uma imagem acima para criar uma figurinha.";
+  criar.hidden = true;
+  const mais = document.createElement("button");
+  mais.type = "button";
+  mais.textContent = "+";
+  mais.setAttribute("aria-label", "Criar figurinha");
+  mais.style.cssText = "aspect-ratio:1;border:2px dashed #9d7bff;border-radius:16px;background:none;color:#9d7bff;font-size:34px";
+  mais.onclick = () => criar.click();
   const grade = document.createElement("div");
   grade.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:8px";
   const adicionar = f => {
@@ -384,6 +626,7 @@ export function abrirFigurinhas(enviar) {
     grade.append(img);
     return img;
   };
+  grade.append(mais);
   salvas().forEach(adicionar);
   criar.onchange = async () => {
     if (!criar.files[0]) return;
@@ -403,7 +646,8 @@ export function abrirFigurinhas(enviar) {
       if (!res.secure_url) throw new Error();
       const f = { url: res.secure_url, criador: auth.currentUser.uid };
       guardar(f);
-      grade.prepend(adicionar(f));
+      mais.after(adicionar(f));
+      criar.value = "";
       aviso.textContent = "Criada! Toque nela para enviar.";
     } catch {
       aviso.textContent = "Não foi possível criar.";
@@ -419,8 +663,9 @@ export function criarFigurinha(url, criador) {
   img.onclick = e => {
     e.stopPropagation();
     const t = tela("Figurinha");
+    folha(t, "50vh");
     const grande = img.cloneNode();
-    grande.style.cssText = "width:240px;max-width:80%;margin:auto;display:block";
+    grande.style.cssText = "width:140px;max-width:60%;margin:auto;display:block";
     t.append(grande);
     const botao = (texto, acao) => {
       const b = document.createElement("button");
@@ -443,3 +688,43 @@ export function criarFigurinha(url, criador) {
   };
   return img;
 }
+
+// ===== Sugestões de @ na bio e nos comentários =====
+let pessoas;
+document.addEventListener("input", async e => {
+  const campo = e.target;
+  if (!campo.matches?.(".comment-input,.com-mencao")) return;
+  const achou = () => campo.value.slice(0, campo.selectionStart).match(/(^|\s)@([\p{L}\p{N}_.]*)$/u);
+  let caixa = document.getElementById("sugestoes-arroba");
+  if (!achou()) return caixa?.remove();
+  pessoas ||= getDocs(collection(db, "publicUsers")).then(r => r.docs.map(d => d.data())).catch(() => { pessoas = null; return []; });
+  const todos = await pessoas, m = achou();
+  caixa = document.getElementById("sugestoes-arroba");
+  caixa?.remove();
+  if (!m) return;
+  const termo = m[2].toLowerCase();
+  const lista = todos.filter(u => u.username && (u.username + " " + (u.displayName || "")).toLowerCase().includes(termo)).slice(0, 5);
+  if (!lista.length) return;
+  caixa = document.createElement("div");
+  caixa.id = "sugestoes-arroba";
+  caixa.style.cssText = "position:fixed;left:12px;right:12px;top:12px;z-index:100000;max-height:40vh;overflow:auto;background:#1d1d21;border-radius:16px;padding:6px";
+  for (const u of lista) {
+    const nome = u.username.replace(/^@/, "");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = (u.displayName || nome) + "  @" + nome;
+    b.style.cssText = "display:block;width:100%;padding:12px;border:0;background:none;color:#fff;text-align:left";
+    b.onpointerdown = ev => ev.preventDefault();
+    b.onclick = () => {
+      const pos = campo.selectionStart, ini = pos - m[2].length - 1;
+      campo.setRangeText("@" + nome + " ", ini, pos, "end");
+      caixa.remove();
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    caixa.append(b);
+  }
+  document.body.append(caixa);
+});
+document.addEventListener("focusout", () => setTimeout(() => {
+  if (!document.activeElement?.matches(".comment-input,.com-mencao")) document.getElementById("sugestoes-arroba")?.remove();
+}, 200));

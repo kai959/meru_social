@@ -137,6 +137,7 @@ function avatar(el, u) {
 function item(u) {
     const botao = criar("button", "result-item");
     const foto = criar("span", "result-avatar");
+    botao.dataset.uid = u.uid || u.id || "";
     const texto = criar("span", "result-info");
     botao.type = "button";
     avatar(foto, u);
@@ -154,6 +155,33 @@ function item(u) {
 }
 
 let espera, busca = 0;
+async function pesquisarHashtag(tag, lista, vez) {
+    try {
+        const r = await getDocs(query(collection(db, "posts"), limit(500)));
+        if (vez !== busca) return;
+        const alvo = tag.toLowerCase();
+        const posts = r.docs.map(d => ({ ...d.data(), id: d.id })).filter(p =>
+            (Object.values(p).filter(v => typeof v === "string").join(" ").toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).includes(alvo))
+            .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+        const grade = criar("div", "video-results");
+        grade.append(...posts.map(p => {
+            if (p.videoUrl) return cartaoVideo(p);
+            const b = criar("button", "profile-post");
+            b.type = "button";
+            if (p.imageUrls?.[0]) {
+                const img = criar("img");
+                img.src = p.imageUrls[0];
+                b.append(img);
+            } else b.append(criar("span", "profile-post-text", p.groupName || p.text || tag));
+            b.onclick = () => location.href = "Meru.html#post-" + p.id;
+            return b;
+        }));
+        lista.replaceChildren(posts.length ? grade : criar("p", "no-results", `Nada com ${tag} ainda.`));
+    } catch (e) {
+        console.error(e);
+        lista.replaceChildren(criar("p", "no-results", "Não foi possível pesquisar. Tente de novo."));
+    }
+}
 async function pesquisar() {
     const valor = $("search-input").value;
     const termo = limpo(valor);
@@ -164,6 +192,7 @@ async function pesquisar() {
     if (!termo || !eu) return;
 
     const lista = $("results-list");
+    if (valor.trim().startsWith("#")) return pesquisarHashtag(valor.trim(), lista, vez);
     try {
         const [todos] = await Promise.all([carregarUsuarios(), carregarSelos()]);
         if (vez !== busca) return;
@@ -230,7 +259,22 @@ $("clear-history").addEventListener("click", () => salvar([]));
 
 /* PERFIL */
 const follows = () => collection(db, "follows");
-const contar = async q => (await getCountFromServer(q)).data().count;
+const contar = async q => {
+    try {
+        return (await getCountFromServer(q)).data().count;
+    } catch {
+        try {
+            return (await getDocs(q)).size;
+        } catch (erro) {
+            const a = document.createElement("div");
+            a.textContent = "Erro ao carregar os números: " + erro.code;
+            a.style.cssText = "position:fixed;z-index:9999;left:12px;right:12px;bottom:90px;padding:12px;border-radius:12px;background:#6d28d9;color:#fff;text-align:center";
+            document.body.append(a);
+            setTimeout(() => a.remove(), 6000);
+            throw erro;
+        }
+    }
+};
 
 async function seguidores(uid) {
     const [a, b] = await Promise.all([
@@ -250,6 +294,7 @@ function estadoSeguir() {
 
 async function abrirPerfil(uid) {
     aberto = uid;
+    $("profile-section").dataset.uid = uid;
     const tela = $("profile-section");
     tela.hidden = false;
     tela.classList.add("visible");
@@ -379,8 +424,17 @@ btnMensagem.addEventListener("click", () => {
 function rota() {
     if (!eu) return;
     $("profile-menu").hidden = $("report-modal").hidden = true;
-    const uid = new URLSearchParams(location.search).get("u");
+    const params = new URLSearchParams(location.search);
+    const uid = params.get("u"), arroba = params.get("at"), tag = params.get("q");
     if (uid) return abrirPerfil(uid);
+    if (arroba) return carregarUsuarios().then(todos => {
+        const limpa = v => String(v || "").replace(/^@/, "").toLowerCase();
+        const achado = todos.find(x => limpa(x.username) === limpa(arroba));
+        history.replaceState(null, "", achado ? "?u=" + encodeURIComponent(achado.uid || achado.id) : "?");
+        if (achado) rota();
+        else { $("search-input").value = "@" + arroba; pesquisar(); }
+    });
+    if (tag) { $("search-input").value = tag; pesquisar(); }
     aberto = null;
     $("profile-section").hidden = true;
     $("profile-section").classList.remove("visible");

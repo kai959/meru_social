@@ -54,6 +54,14 @@ let currentProfile = {
 };
 
 const postUnsubscribers = new Map();
+let observadorVideos = null;
+if ("IntersectionObserver" in window) {
+    observadorVideos = new IntersectionObserver(entries => {
+        entries.forEach(({ target, isIntersecting }) => {
+            if (!isIntersecting && !target.paused) target.pause();
+        });
+    }, { threshold: 0.15 });
+}
 
 /* =========================================
 ANIMAÇÃO DE ENTRADA
@@ -234,6 +242,8 @@ function criarCabecalho(post) {
 
     const nome = String(post.displayName || "Usuário");
 
+    if (post.uid) avatar.dataset.foto = post.uid;
+
     avatar.textContent =
         nome.trim().charAt(0).toUpperCase() || "?";
 
@@ -345,6 +355,7 @@ function criarPost(post, id) {
     const card = criarElemento("article", "post-card");
 
     card.dataset.postId = id;
+    card.dataset.uid = post.uid || "";
 
     card.appendChild(criarCabecalho(post));
 
@@ -394,6 +405,7 @@ function criarGrupo(post, id) {
     );
 
     card.dataset.postId = id;
+    card.dataset.uid = post.uid || "";
 
     card.appendChild(criarCabecalho(post));
 
@@ -560,15 +572,19 @@ ANIMAÇÃO DO CORAÇÃO
 ========================================= */
 
 function animarCoracao(elemento) {
-    elemento.classList.remove("show");
+    // Animado por JavaScript e por cima de tudo: não depende do CSS do cartão
+    const coracao = elemento.cloneNode(true);
+    coracao.classList.remove("show");
+    coracao.style.cssText = "position:fixed;left:50%;top:50%;z-index:9400;opacity:0;pointer-events:none";
+    document.body.appendChild(coracao);
 
-    void elemento.offsetWidth;
+    const quadro = (escala, opacity) => ({ opacity, transform: `translate(-50%,-50%) scale(${escala})` });
+    coracao.animate(
+        [quadro(.2, 0), quadro(1.25, 1), quadro(.95, 1), quadro(1.1, 0)],
+        { duration: 850, easing: "ease-out" }
+    );
 
-    elemento.classList.add("show");
-
-    setTimeout(() => {
-        elemento.classList.remove("show");
-    }, 900);
+    setTimeout(() => coracao.remove(), 900);
 }
 
 /* =========================================
@@ -790,6 +806,7 @@ function criarInteracoes(card, post, id) {
                 if (existing.exists()) {
                     await deleteDoc(ref);
                 } else {
+                    animarCoracao(heartOverlay);
                     await setDoc(ref, {
                         uid: currentUser.uid,
                         createdAt: serverTimestamp()
@@ -815,8 +832,16 @@ function criarInteracoes(card, post, id) {
         "section",
         "comments-panel"
     );
-
     commentsPanel.hidden = true;
+
+    // Cabeçalho do painel inferior: permite fechar ou arrastar para baixo.
+    const commentsHeader = criarElemento("div", "comments-sheet-header");
+    const commentsHandle = criarElemento("span", "comments-sheet-handle");
+    const commentsTitle = criarElemento("strong", "comments-sheet-title", "Comentários");
+    const closeComments = criarElemento("button", "comments-sheet-close", "×");
+    closeComments.type = "button";
+    closeComments.setAttribute("aria-label", "Fechar comentários");
+    commentsHeader.append(commentsHandle, commentsTitle, closeComments);
 
     const commentsList = criarElemento(
         "div",
@@ -843,10 +868,15 @@ function criarInteracoes(card, post, id) {
     );
 
     sendComment.type = "submit";
+    sendComment.setAttribute("aria-label", "Enviar");
+    sendComment.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 
     const figura = document.createElement("button");
     figura.type = "button";
-    figura.textContent = "🙂";
+    figura.className = "c-figura";
+    sendComment.onpointerdown = ev => ev.preventDefault();
+    figura.setAttribute("aria-label", "Figurinhas");
+    figura.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 14.5c2 2.6 6 2.6 8 0M9 9.5v.5M15 9.5v.5"/></svg>';
     figura.addEventListener("click", () => abrirFigurinhas(f =>
         addDoc(collection(db, "posts", id, "comments"), {
             uid: currentUser.uid,
@@ -865,13 +895,89 @@ function criarInteracoes(card, post, id) {
     );
 
     commentsPanel.append(
+        commentsHeader,
         commentsList,
         commentsForm
     );
 
     card.appendChild(commentsPanel);
+    const commentsPlaceholder = document.createComment("painel de comentários");
+    let commentsAberto = false;
+
+    function fecharComentarios() {
+        if (!commentsAberto) return;
+        commentsAberto = false;
+        window.removeEventListener("popstate", aoVoltar);
+        if (history.state?.comentarios) history.back();
+        commentsPanel.classList.remove("sheet-open");
+        commentsPanel.hidden = true;
+        if (commentsPlaceholder.parentNode) {
+            commentsPlaceholder.parentNode.insertBefore(commentsPanel, commentsPlaceholder);
+            commentsPlaceholder.remove();
+        }
+        document.body.classList.remove("comments-sheet-visible");
+    }
+
+    function aoVoltar() {
+        if (!history.state?.comentarios) fecharComentarios();
+    }
+
+    function abrirComentarios() {
+        if (commentsAberto) return;
+        commentsAberto = true;
+        commentsPanel.before(commentsPlaceholder);
+        document.body.appendChild(commentsPanel);
+        commentsPanel.hidden = false;
+        commentsPanel.classList.add("sheet-open");
+        if (!commentsPanel.querySelector(".c-emojis")) {
+            const barra = criarElemento("div", "c-emojis");
+            ["❤️","🙌","🔥","👏","😢","😍","😮","😂"].forEach(e => {
+                const b = criarElemento("button", "", e);
+                b.type = "button";
+                b.onpointerdown = ev => ev.preventDefault();
+                b.onclick = () => { commentInput.value += e; commentInput.dispatchEvent(new Event("input")); };
+                barra.append(b);
+            });
+            commentsForm.before(chip, barra);
+            const eu = criarElemento("div", "c-eu");
+            fotoNoComentario(eu, { uid: currentUser.uid, displayName: currentProfile.displayName });
+            commentsForm.prepend(eu);
+        }
+        commentInput.placeholder = document.body.classList.contains("cheia")
+            ? "Participe da conversa..." : "Escreva um comentário...";
+        document.body.classList.add("comments-sheet-visible");
+        if (document.body.classList.contains("cheia")) {
+            history.pushState({ cheia: true, comentarios: true }, "");
+            window.addEventListener("popstate", aoVoltar);
+        }
+        iniciarComentarios();
+    }
+    commentsPanel._closeSheet = fecharComentarios;
+    closeComments.addEventListener("click", fecharComentarios);
+
+    let inicioArraste = null;
+    commentsHeader.addEventListener("pointerdown", event => {
+        inicioArraste = event.clientY;
+        commentsHeader.setPointerCapture?.(event.pointerId);
+    });
+    commentsHeader.addEventListener("pointerup", event => {
+        if (inicioArraste !== null && event.clientY - inicioArraste > 55) fecharComentarios();
+        inicioArraste = null;
+    });
+    commentsHeader.addEventListener("pointercancel", () => { inicioArraste = null; });
 
     let unsubscribeComments = null;
+    let respondendo = null;
+    const chip = criarElemento("button", "c-para");
+    chip.type = "button";
+    chip.hidden = true;
+    chip.onclick = () => { marcar(null); commentInput.value = ""; };
+    function marcar(r) {
+        respondendo = r;
+        chip.hidden = !r;
+        chip.textContent = r ? `Respondendo a ${r.nome}  ✕` : "";
+    }
+    const abertas = new Set();
 
     function iniciarComentarios() {
         if (unsubscribeComments) return;
@@ -890,7 +996,11 @@ function criarInteracoes(card, post, id) {
             ),
 
             snapshot => {
+                const posicao = commentsList.scrollTop;
+                const itens = new Map();
+                let meuNovo = null;
                 commentsList.innerHTML = "";
+                commentsTitle.textContent = snapshot.size ? `Comentários · ${snapshot.size}` : "Comentários";
 
                 commentButton.querySelector(
                     ".action-count"
@@ -951,13 +1061,95 @@ function criarInteracoes(card, post, id) {
                         text
                     );
 
+                    // Extras visíveis só na tela cheia
+                    authorLine.append(criarElemento("span", "c-tempo",
+                        formatarData(comment.createdAt).replace(/^Há /, "") + (comment.editado ? " · editado" : "")));
+                    Object.assign(item.dataset, { uid: comment.uid, cid: documento.id, post: id });
+                    if (comment.uid === post.uid)
+                        authorLine.append(criarElemento("span", "c-autor", "• Autor"));
+                    const responder = criarElemento("button", "c-responder", "Responder");
+                    responder.type = "button";
+                    responder.onclick = () => {
+                        commentInput.value = "@" + String(comment.username || "usuario").replace(/^@/, "") + " ";
+                        marcar({
+                            pai: comment.parentId || documento.id,
+                            nome: commentInput.value.trim()
+                        });
+                        commentInput.focus();
+                    };
+                    const acoes = criarElemento("div", "c-acoes");
+                    acoes.append(responder);
+                    if (comment.uid === currentUser.uid || post.uid === currentUser.uid) {
+                        const apagar = criarElemento("button", "c-apagar", "Apagar");
+                        apagar.type = "button";
+                        apagar.onclick = async () => {
+                            if (apagar.textContent === "Apagar") {
+                                apagar.textContent = "Confirmar?";
+                                setTimeout(() => apagar.textContent = "Apagar", 3000);
+                                return;
+                            }
+                            apagar.disabled = true;
+                            try {
+                                await deleteDoc(doc(db, "posts", id, "comments", documento.id));
+                            } catch {
+                                apagar.disabled = false;
+                                mostrarAviso("Não foi possível apagar o comentário.");
+                            }
+                        };
+                        acoes.append(apagar);
+                    }
+                    const mais = criarElemento("button", "c-mais", comment.uid === currentUser.uid ? "Editar" : "⋯");
+                    mais.type = "button";
+                    if (!(comment.uid === currentUser.uid && comment.stickerURL)) acoes.append(mais);
+                    item.append(acoes);
+
                     if (comment.stickerURL) text.replaceWith(criarFigurinha(comment.stickerURL, comment.creatorId));
                     fotoNoComentario(item, comment);
-                    commentsList.appendChild(item);
+                    const nick = String(comment.username || "usuario").replace(/^@/, "");
+                    authorLine.prepend(criarElemento("span", "c-nome", nick));
+                    const mencao = text.textContent.match(/^@[\w.]+/);
+                    if (mencao && !comment.stickerURL) {
+                        const resto = text.textContent.slice(mencao[0].length);
+                        text.replaceChildren(criarElemento("span", "c-mencao", mencao[0]), resto);
+                    }
+
+                    const pai = itens.get(comment.parentId);
+                    if (pai) {
+                        item.classList.add("c-resposta");
+                        pai.respostas.push(item);
+                    } else {
+                        itens.set(documento.id, { item, respostas: [] });
+                        commentsList.appendChild(item);
+                    }
+                    if (documento.metadata.hasPendingWrites && comment.uid === currentUser.uid) {
+                        meuNovo = item;
+                        if (pai) abertas.add(comment.parentId);
+                    }
                 });
 
-                commentsList.scrollTop =
-                    commentsList.scrollHeight;
+                itens.forEach(({ item, respostas }, cid) => {
+                    if (!respostas.length) return;
+                    const grupo = criarElemento("div", "c-grupo");
+                    grupo.append(...respostas);
+                    const ver = criarElemento("button", "c-ver");
+                    ver.type = "button";
+                    const mostrar = () => {
+                        const aberto = abertas.has(cid);
+                        grupo.classList.toggle("aberto", aberto);
+                        ver.textContent = aberto ? "Ocultar respostas"
+                            : respostas.length === 1 ? "Ver 1 resposta"
+                            : `Ver mais ${respostas.length} respostas`;
+                    };
+                    ver.onclick = () => {
+                        if (!abertas.delete(cid)) abertas.add(cid);
+                        mostrar();
+                    };
+                    mostrar();
+                    item.after(grupo, ver);
+                });
+
+                commentsList.scrollTop = posicao;
+                meuNovo?.scrollIntoView({ block: "nearest" });
             },
 
             error => {
@@ -972,61 +1164,42 @@ function criarInteracoes(card, post, id) {
         );
     }
 
-    commentButton.addEventListener(
-        "click",
-        () => {
-            commentsPanel.hidden = !commentsPanel.hidden;
+    commentButton.addEventListener("click", () => {
+        if (commentsAberto) fecharComentarios();
+        else abrirComentarios();
+    });
 
-            if (!commentsPanel.hidden) {
-                iniciarComentarios();
-                commentInput.focus();
-            }
-        }
-    );
+    commentsForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const text = commentInput.value.trim();
+        if (!text) return;
 
-    commentsForm.addEventListener(
-        "submit",
-        async event => {
-            event.preventDefault();
+        const dados = {
+            uid: currentUser.uid,
+            displayName: currentProfile.displayName,
+            username: currentProfile.username,
+            text,
+            createdAt: serverTimestamp()
+        };
+        const destino = collection(db, "posts", id, "comments");
+        const pai = respondendo && text.startsWith(respondendo.nome) ? respondendo.pai : null;
+        marcar(null);
+        commentInput.value = "";
 
-            const text = commentInput.value.trim();
-
-            if (!text) return;
-
-            sendComment.disabled = true;
-
+        try {
             try {
-                await addDoc(
-                    collection(
-                        db,
-                        "posts",
-                        id,
-                        "comments"
-                    ),
-                    {
-                        uid: currentUser.uid,
-                        displayName: currentProfile.displayName,
-                        username: currentProfile.username,
-                        text,
-                        createdAt: serverTimestamp()
-                    }
-                );
-
-                commentInput.value = "";
-
-            } catch (error) {
-                console.error(error);
-
-                mostrarAviso(
-                    "Não foi possível enviar o comentário."
-                );
-
-            } finally {
-                sendComment.disabled = false;
+                await addDoc(destino, pai ? { ...dados, parentId: pai } : dados);
+            } catch (erro) {
+                if (!pai) throw erro;
+                await addDoc(destino, dados);
             }
+        } catch (error) {
+            console.error(error);
+            if (!commentInput.value) commentInput.value = text;
+            mostrarAviso("Não foi possível enviar o comentário.");
         }
-    );
-    
+    });
+
         /* =========================================
     COMPARTILHAMENTO
     ========================================= */
@@ -1077,9 +1250,10 @@ function criarInteracoes(card, post, id) {
     ========================================= */
 
     let ultimoToque = 0;
+    card.style.touchAction = "manipulation";
 
     card.addEventListener(
-        "pointerup",
+        "click",
         event => {
             if (
                 event.target.closest(
@@ -1091,7 +1265,7 @@ function criarInteracoes(card, post, id) {
 
             const agora = Date.now();
 
-            if (agora - ultimoToque < 330) {
+            if (agora - ultimoToque < 450) {
                 curtirPorToqueDuplo();
                 animarCoracao(heartOverlay);
 
@@ -1137,6 +1311,7 @@ function criarInteracoes(card, post, id) {
     return [
         unsubscribeLikes,
         () => {
+            fecharComentarios();
             if (unsubscribeComments) {
                 unsubscribeComments();
             }
@@ -1180,6 +1355,17 @@ function renderizarPublicacao(documento) {
         id
     );
 
+    // Carregamento progressivo e menor trabalho de renderização no feed.
+    card.querySelectorAll("img").forEach(img => {
+        img.loading = "lazy";
+        img.decoding = "async";
+    });
+    card.querySelectorAll("video").forEach(video => {
+        video.preload = "metadata";
+        video.playsInline = true;
+        if (observadorVideos) observadorVideos.observe(video);
+    });
+
     postUnsubscribers.set(id, listeners);
 
     return card;
@@ -1207,31 +1393,44 @@ function carregarPublicacoes() {
         postsQuery,
 
         snapshot => {
-            limparListeners();
-
-            postsContainer.innerHTML = "";
+            const vivos = new Set(snapshot.docs.map(d => d.id));
+            Array.from(postsContainer.children).forEach(el => {
+                const pid = el.dataset.postId;
+                if (pid && vivos.has(pid)) return;
+                if (pid) {
+                    postUnsubscribers.get(pid)?.forEach(u => u?.());
+                    postUnsubscribers.delete(pid);
+                }
+                el.remove();
+            });
 
             if (snapshot.empty) {
-                const vazio = criarElemento(
-                    "div",
-                    "empty-posts"
-                );
-
+                const vazio = criarElemento("div", "empty-posts");
                 vazio.innerHTML = `
                     <div class="empty-posts-icon">✦</div>
                     <h3>Nenhuma publicação ainda</h3>
                     <p>Quando alguém publicar algo, aparecerá aqui.</p>
                 `;
-
                 postsContainer.appendChild(vazio);
-
                 return;
             }
 
-            snapshot.forEach(documento => {
-                const card = renderizarPublicacao(documento);
-
-                postsContainer.appendChild(card);
+            const atuais = new Map(Array.from(postsContainer.children, el => [el.dataset.postId, el]));
+            let anterior = null;
+            snapshot.docs.forEach((documento, ordem) => {
+                const assinatura = JSON.stringify(documento.data());
+                let card = atuais.get(documento.id);
+                if (!card || card._assinatura !== assinatura) {
+                    const velho = card;
+                    if (velho) postUnsubscribers.get(documento.id)?.forEach(u => u?.());
+                    card = renderizarPublicacao(documento);
+                    card._assinatura = assinatura;
+                    if (velho) velho.replaceWith(card);
+                    else if (anterior) anterior.after(card);
+                    else postsContainer.prepend(card);
+                }
+                card.dataset.ordem = ordem;
+                anterior = card;
             });
 
             if (window.location.hash.startsWith("#post-")) {

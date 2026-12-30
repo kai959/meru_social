@@ -139,10 +139,10 @@ function ouvirPost(id, meu) {
     }
     paradas.push(onSnapshot(collection(db, "posts", id, "comments"), r => {
         fontes.set("comments-" + id, r.docs.map(d => d.data())
-            .filter(c => c.uid !== eu.uid && mencionaMe(c.text))
+            .filter(c => c.uid !== eu.uid && (meu || mencionaMe(c.text)))
             .map(c => ({
-                tipo: "mencao", uid: c.uid, nome: c.displayName, post: id,
-                texto: meu ? "mencionou você no seu próprio post" : "mencionou você em um comentário",
+                tipo: mencionaMe(c.text) ? "mencao" : "comentario", uid: c.uid, nome: c.displayName, post: id,
+                texto: mencionaMe(c.text) ? "mencionou ou respondeu você" : "comentou no seu post",
                 quando: hora(c.createdAt)
             })));
         atualizar();
